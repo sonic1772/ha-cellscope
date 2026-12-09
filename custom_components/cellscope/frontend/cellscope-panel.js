@@ -108,6 +108,15 @@ const TEXT = {
     noteLower: "unteres Knie erreicht",
     noteLoad: "Innenwiderstand gemessen, ΔI {a} A",
     noteCapacity: "{ah} Ah, SoH {soh} %",
+    anomaly: "Anomalie-Erkennung",
+    anomalySub: "lokal, vergleicht jede Zelle mit ihrem eigenen bisherigen Verhalten",
+    anomalyLearning: "Lernt noch: {n} von {needed} Vollladungen gesammelt. Bis dahin gibt es keine Meldungen.",
+    anomalyNormal: "Alle Zellen verhalten sich wie bisher.",
+    anomalyFound: "{cell} {n}: {feature} {direction} als bisher (jetzt {recent}, bisher {baseline}, z = {z})",
+    feature: { lead_top: "Vorsprung oben", lag_bottom: "Abstand unten", resistance: "Innenwiderstand im Vergleich", self_discharge: "Selbstentladung" },
+    unit: { lead_top: " mV", lag_bottom: " mV", resistance: " × Median", self_discharge: " mV/Tag" },
+    direction: { up: "höher", down: "niedriger" },
+    anomalyBadge: "Anomalie",
     ai: "KI-Diagnose",
     aiOff: "nicht eingerichtet",
     aiOffText: "Eine KI kann aus den Kennzahlen dieser Seite eine kurze Diagnose in Worten schreiben. Wähle dazu in den Optionen des Akkus eine KI-Aufgabe, lokal (z. B. Ollama) oder in der Cloud. Sie entscheidet und schaltet nichts.",
@@ -218,6 +227,15 @@ const TEXT = {
     noteLower: "lower knee reached",
     noteLoad: "internal resistance measured, ΔI {a} A",
     noteCapacity: "{ah} Ah, SoH {soh} %",
+    anomaly: "Anomaly detection",
+    anomalySub: "local, compares each cell with its own past behaviour",
+    anomalyLearning: "Still learning: {n} of {needed} full charges collected. No alerts until then.",
+    anomalyNormal: "All cells behave as before.",
+    anomalyFound: "{cell} {n}: {feature} {direction} than before (now {recent}, before {baseline}, z = {z})",
+    feature: { lead_top: "lead at the top", lag_bottom: "offset at the bottom", resistance: "relative internal resistance", self_discharge: "self-discharge" },
+    unit: { lead_top: " mV", lag_bottom: " mV", resistance: " × median", self_discharge: " mV/day" },
+    direction: { up: "higher", down: "lower" },
+    anomalyBadge: "Anomaly",
     ai: "AI diagnosis",
     aiOff: "not set up",
     aiOffText: "An AI can write a short diagnosis in words from the figures on this page. Choose an AI task in the battery options, local (e.g. Ollama) or cloud. It decides and switches nothing.",
@@ -336,6 +354,10 @@ td.note { color: var(--cs-muted); }
 .link { font: inherit; font-size: 14px; background: none; border: none; color: var(--cs-accent); cursor: pointer; padding: 4px 0; align-self: flex-start; }
 .ai { border: 1px dashed var(--divider-color); }
 @media (max-width: 600px) { .kpi .value { font-size: 22px; } .title h2 { font-size: 22px; } main { padding: 16px 12px 40px; } }
+.progress { height: 8px; border-radius: 4px; background: var(--cs-card-alt); overflow: hidden; }
+.progress span { display: block; height: 100%; background: var(--cs-accent); }
+.anomalies { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--cs-red); }
+.badge { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: var(--cs-red); color: #fff; font-size: 11px; vertical-align: 1px; }
 .empty { padding: 32px 0; text-align: center; color: var(--cs-muted); }
 `;
 
@@ -547,10 +569,44 @@ class CellScopePanel extends HTMLElement {
         <section class="card cellmap">${this._renderCellMap(d)}</section>
         <aside class="card detail">${this._renderDetail(d)}</aside>
       </div>
+      ${this._renderAnomaly(d)}
       <section class="card">${this._renderHeatmap(d)}</section>
       <div class="charts">${this._renderCharts(d)}</div>
       <section class="card">${this._renderEvents(d)}</section>
       ${this._renderAi(d)}`;
+  }
+
+  _anomalyText(a) {
+    const t = this._t;
+    const digits = a.feature === "resistance" ? 2 : 1;
+    return fill(t.anomalyFound, {
+      cell: t.cell,
+      n: a.cell,
+      feature: t.feature[a.feature] || a.feature,
+      direction: t.direction[a.direction],
+      recent: this._num(a.recent, digits) + t.unit[a.feature],
+      baseline: this._num(a.baseline, digits) + t.unit[a.feature],
+      z: this._num(a.z, 1),
+    });
+  }
+
+  _renderAnomaly(d) {
+    const t = this._t;
+    const a = d.anomaly;
+    if (!a) return "";
+    let body;
+    if (a.state === "learning") {
+      body = `<p class="muted">${esc(fill(t.anomalyLearning, { n: Math.min(a.observations, a.needed), needed: a.needed }))}</p>
+        <div class="progress"><span style="width:${a.progress_percent}%"></span></div>`;
+    } else if (!a.anomalies.length) {
+      body = `<p>${esc(t.anomalyNormal)}</p>`;
+    } else {
+      body = `<ul class="anomalies">${a.anomalies.map((x) => `<li>${esc(this._anomalyText(x))}</li>`).join("")}</ul>`;
+    }
+    return `<section class="card">
+      <div class="card-head"><h3>${esc(t.anomaly)}</h3><span class="muted small">${esc(t.anomalySub)}</span></div>
+      ${body}
+    </section>`;
   }
 
   _renderAi(d) {
@@ -676,6 +732,7 @@ class CellScopePanel extends HTMLElement {
 
   _renderCellMap(d) {
     const t = this._t;
+    const anomalous = new Set((d.anomaly?.anomalies || []).map((a) => a.cell));
     const tiles = d.cells.map((c) => {
       const look = STATUS_LOOK[c.status || "none"];
       const selected = c.n === this._cell;
@@ -685,7 +742,7 @@ class CellScopePanel extends HTMLElement {
       const border = selected ? "2px solid var(--cs-accent)" : `1px solid ${look.border}`;
       return `<button class="tile" data-action="cell" data-value="${c.n}" aria-pressed="${selected}"
           aria-label="${esc(`${t.cell} ${c.n}, ${statusText}`)}" style="background:${look.bg};border:${border}">
-        <span class="top"><span>${esc(t.cell)} ${c.n}</span><span style="color:${trendColor};font-size:14px">${trend}</span></span>
+        <span class="top"><span>${esc(t.cell)} ${c.n}${anomalous.has(c.n) ? ` <span class="badge" title="${esc(t.anomalyBadge)}">!</span>` : ""}</span><span style="color:${trendColor};font-size:14px">${trend}</span></span>
         <span class="volt">${this._num(c.v, 3)} V</span>
         <span class="sub">${this._num(c.deviation_mv, 0, true)} mV · ${this._num(c.resistance_mohm, 2)} mΩ</span>
         <span class="st" style="color:${look.fg}">${esc(statusText)}</span>
@@ -730,7 +787,8 @@ class CellScopePanel extends HTMLElement {
         <dt>${esc(t.resistance)}</dt><dd>${this._num(c.resistance_mohm, 2)} mΩ</dd>
         <dt>${esc(t.selfDischarge)}</dt><dd>${this._num(c.self_discharge_mv_day, 1, true)} ${esc(t.perDay)}</dd>
       </dl>
-      <p>${esc(this._explain(c, d.threshold_mv))}</p>`;
+      <p>${esc(this._explain(c, d.threshold_mv))}</p>
+      ${(d.anomaly?.anomalies || []).filter((a) => a.cell === c.n).map((a) => `<p style="color:var(--cs-red)">${esc(this._anomalyText(a))}</p>`).join("")}`;
   }
 
   _renderHeatmap(d) {

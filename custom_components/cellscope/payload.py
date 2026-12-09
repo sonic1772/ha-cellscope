@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 
+from .anomaly import MIN_BASELINE, RECENT_COUNT
 from .const import CONF_CHEMISTRY, EventType
 
 if TYPE_CHECKING:
@@ -110,6 +111,15 @@ def battery_payload(entry: CellScopeConfigEntry) -> dict[str, Any]:
             ],
         },
         "events": _events(coordinator, measurements),
+        "anomaly": {
+            "state": data.anomaly.state,
+            "progress_percent": data.anomaly.progress_percent,
+            "observations": data.anomaly.observations,
+            "needed": MIN_BASELINE + RECENT_COUNT,
+            "anomalies": [a.as_dict() for a in data.anomaly.anomalies],
+        }
+        if data.anomaly
+        else None,
         "ai": {
             "configured": coordinator.ai_entity is not None,
             "entity_id": coordinator.ai_entity,

@@ -411,6 +411,7 @@ async def async_setup_entry(
     entities: list[SensorEntity] = [
         AkkuSensor(coordinator, d) for d in AKKU_SENSORS if d.exists_fn(coordinator)
     ]
+    entities.append(AnomalySensor(coordinator))
     if coordinator.ai_entity:
         entities.append(AiDiagnosisSensor(coordinator))
     cell_count = int(entry.data[CONF_CELL_COUNT])
@@ -444,6 +445,37 @@ class AkkuSensor(CellScopeEntity, SensorEntity):
     def native_value(self) -> Any:
         """Aktueller Wert."""
         return self.entity_description.value_fn(self.coordinator.data)
+
+
+class AnomalySensor(CellScopeEntity, SensorEntity):
+    """Lernstand und Ergebnis der lokalen Anomalie-Erkennung."""
+
+    _attr_translation_key = "anomaly_detection"
+    _attr_device_class = SensorDeviceClass.ENUM
+
+    def __init__(self, coordinator: CellScopeCoordinator) -> None:
+        """Initialisiert den Sensor."""
+        super().__init__(coordinator, "anomaly_detection")
+        self._attr_options = ["learning", "normal", "anomaly"]
+
+    @property
+    def native_value(self) -> str | None:
+        """learning, normal oder anomaly."""
+        result = self.coordinator.data.anomaly
+        return result.state if result else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Lernfortschritt, betroffene Zellen und Einzelbefunde."""
+        result = self.coordinator.data.anomaly
+        if result is None:
+            return {}
+        return {
+            "progress_percent": result.progress_percent,
+            "observations": result.observations,
+            "anomalous_cells": result.cells,
+            "anomalies": [a.as_dict() for a in result.anomalies],
+        }
 
 
 class AiDiagnosisSensor(CellScopeEntity, SensorEntity):

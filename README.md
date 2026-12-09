@@ -2,6 +2,10 @@
 
 # CellScope
 
+[![HACS](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz)
+[![Release](https://img.shields.io/github/v/release/sonic1772/ha-cellscope)](https://github.com/sonic1772/ha-cellscope/releases)
+[![Validate](https://github.com/sonic1772/ha-cellscope/actions/workflows/validate.yml/badge.svg)](https://github.com/sonic1772/ha-cellscope/actions/workflows/validate.yml)
+
 CellScope ist eine Home-Assistant-Integration zur Zell- und Alterungsanalyse von Akkus. Sie liest vorhandene Sensoren deines BMS (z. B. Daly über serialbattery, JK, JBD, Seplos über ESPHome) und erkennt, welche Zellen schwächeln, ob Balancing nötig ist und wie stark der Akku altert.
 
 CellScope steuert nichts. Es beobachtet nur und speichert Messereignisse dauerhaft, unabhängig von der Aufbewahrungszeit des Recorders.
@@ -27,12 +31,15 @@ CellScope steuert nichts. Es beobachtet nur und speichert Messereignisse dauerha
 - Begleiteter Kapazitätstest, siehe unten.
 - Empfehlung „Vollladung sinnvoll“ als Binärsensor mit Begründung, siehe unten.
 - Eigene Seite „CellScope“ in der Seitenleiste, siehe unten.
+- Lokale Anomalie-Erkennung: lernt das normale Verhalten jeder Zelle und meldet, wenn sie sich anders verhält als bisher, siehe unten.
 - Optionale KI-Diagnose über die AI-Task-Funktion von Home Assistant, mit jedem lokalen oder Cloud-Modell, siehe unten.
 - Diagnosedaten zum Herunterladen.
 
 ## Installation
 
-1. In HACS unter „Benutzerdefinierte Repositories“ dieses Repository als Integration hinzufügen.
+[![In HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=sonic1772&repository=ha-cellscope&category=integration)
+
+1. In HACS unter „Benutzerdefinierte Repositories“ dieses Repository als Integration hinzufügen (oder den Knopf oben nutzen).
 2. CellScope installieren und Home Assistant neu starten.
 3. Einstellungen → Geräte & Dienste → Integration hinzufügen → CellScope.
 
@@ -81,6 +88,7 @@ Für einen weiteren Akku die Integration einfach noch einmal hinzufügen. Akkugr
 | Akku | SoC-Fehler bei Vollmeldung, Zeit bei hohem Ladestand | nur mit Ladestand-Entität |
 | Akku | Laden bei Kälte | nur mit Temperatur-Entitäten |
 | Akku | Vollladung sinnvoll (binär) | Attribute `reasons`, `blocked_by`, `days_since_full`, `due` |
+| Akku | Anomalie-Erkennung (lernt noch/normal/Anomalie), Anomalie (binär) | lokal, siehe unten |
 | Akku | KI-Diagnose, Knopf „KI-Diagnose erstellen“ | nur mit gewählter KI-Aufgabe |
 | Akku | Kapazitätstest (Status), Kapazitätstest möglich (binär), Knöpfe Starten/Abbrechen | begleiteter Test |
 | Zelle | Abweichung vom Mittel, Status, Ursache, Innenwiderstand, Selbstentladung | pro Zelle |
@@ -131,6 +139,19 @@ Sobald ein Akku eingerichtet ist, erscheint „CellScope“ in der Seitenleiste.
 - Ereignisliste mit Vollladungen, tiefen Entladungen, Laststufen und Kapazitätsmessungen.
 
 Die Seite aktualisiert sich alle 30 Sekunden und folgt dem hellen oder dunklen Design von Home Assistant.
+
+## Anomalie-Erkennung
+
+Die Regeln oben arbeiten mit festen Schwellen. Die Anomalie-Erkennung ergänzt sie: Sie lernt, wie sich jede Zelle dieses Akkus normalerweise verhält, und meldet, wenn eine Zelle davon abweicht, auch wenn noch keine Schwelle überschritten ist. Sie läuft vollständig lokal, ohne Cloud und ohne zusätzliche Bibliotheken.
+
+Je Zelle werden vier Merkmale verfolgt: Vorsprung am oberen Knie, Abstand am unteren Knie, Innenwiderstand im Vergleich zur mittleren Zelle derselben Messung (so fallen Temperatur und Laststufe heraus) und Selbstentladung. Die letzten 3 Beobachtungen werden mit allen älteren verglichen, über robuste z-Werte (Median und mittlere absolute Abweichung). Ab einem Wert von 3,5 gilt das als Anomalie.
+
+- Bis 11 Vollladungen aufgezeichnet sind, steht der Sensor auf „Lernt noch“ (Attribut `progress_percent`) und der Binärsensor „Anomalie“ auf unbekannt. Es gibt keine Meldungen.
+- Danach zeigt der Sensor „Normal“ oder „Anomalie“, das Attribut `anomalies` nennt Zelle, Merkmal, Richtung, alten und neuen Wert.
+- Jede neu gefundene Anomalie löst einmal das Ereignis `cellscope_anomaly_detected` aus.
+- Auf der Seite gibt es eine eigene Karte, betroffene Zellen sind in der Zellkarte markiert. Die KI-Diagnose bekommt die Befunde mit.
+
+Eine Anomalie ist ein Hinweis, kein Defekt: Nach einem Umbau, einer neuen Zuordnung der Sensoren oder geänderten Schwellen verhält sich der Akku zwangsläufig anders. Die Meldung verschwindet von selbst, sobald das neue Verhalten zur Gewohnheit geworden ist.
 
 ## KI-Diagnose
 
@@ -210,13 +231,33 @@ CellScope fragt keine Geräte ab. Es reagiert auf Zustandsänderungen der gewäh
 - Die Ah-Zählung summiert den Fehler des Stromsensors. Strecken über 7 Tage werden verworfen, Lücken über 5 Minuten nicht mitgezählt.
 - Im flachen Bereich der LiFePO4-Kennlinie sagen Zellspannungen wenig über den Zustand aus. Deshalb wertet CellScope vor allem die Knie aus.
 
+## Fehlerbehebung
+
+| Problem | Ursache und Lösung |
+| --- | --- |
+| Sensoren zeigen „Unbekannt“ | Mindestens eine Zellspannung oder der Strom ist unbekannt. Im Protokoll steht dann „Quellwerte für … fehlen“. Prüfe die Quell-Entitäten, z. B. ob die BMS-Verbindung steht. |
+| Es werden keine Ereignisse aufgezeichnet | Das obere Knie wird nicht erreicht. Prüfe die Schwelle in den Optionen (LiFePO4: 3,40 V) und ob der Akku wirklich voll geladen wird. |
+| Kein Innenwiderstand | Es gab noch keine Laststufe über der Mindest-Laststufe mit ruhigem Strom davor und danach. Senke die Mindest-Laststufe in den Optionen, z. B. auf 0,1 C. |
+| Strom hat das falsche Vorzeichen | Option „Stromrichtung umkehren“ einschalten. Laden muss positiv sein. |
+| Seite fehlt in der Seitenleiste | Nach dem Update Home Assistant neu starten und den Browser neu laden. Die Seite erscheint erst, wenn mindestens ein Akku eingerichtet ist. |
+| KI-Diagnose meldet „nicht geladen“ | Es ist keine KI-Integration eingerichtet oder ihre AI-Task-Entität fehlt, siehe „KI-Diagnose“. |
+| Anomalie-Erkennung lernt sehr lange | Sie braucht 11 Vollladungen über das obere Knie. |
+
+Für weitere Hilfe die Diagnosedaten herunterladen (Gerät → Diagnose herunterladen) und mit dem Protokoll in einem [Issue](https://github.com/sonic1772/ha-cellscope/issues) anhängen. Für ausführliche Protokolle in `configuration.yaml`:
+
+```yaml
+logger:
+  logs:
+    custom_components.cellscope: debug
+```
+
 ## Entfernen
 
 Einstellungen → Geräte & Dienste → CellScope → Eintrag löschen. Der gespeicherte Ereignisspeicher wird mit dem Eintrag entfernt.
 
 ## Geplant
 
-Lokale Anomalie-Erkennung, erster Release.
+Aufnahme in die Standardliste von HACS.
 
 ## Lizenz
 

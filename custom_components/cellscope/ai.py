@@ -115,6 +115,7 @@ def build_input(payload: dict[str, Any]) -> dict[str, Any]:
         "pack_resistance_history": payload["history"]["resistance"][-RESISTANCE_POINTS:],
         "soh_history": payload["history"]["soh"],
         "upper_knee_spread_history": payload["history"]["spread"][-RECENT_EVENTS:],
+        "anomaly_detection": payload.get("anomaly"),
         "explanation": {
             "rank_top": "average rank when charging past the upper knee, 1 = first",
             "rank_bottom": "average rank when discharging below the lower knee, 1 = first",
@@ -122,6 +123,9 @@ def build_input(payload: dict[str, Any]) -> dict[str, Any]:
             "lag_bottom_mv": "average offset from the cell mean at the lower knee, negative = lower",
             "status": "ok, watch or conspicuous by the rules of CellScope",
             "cause": "none, imbalance, capacity or undetermined by the rules of CellScope",
+            "anomaly_detection": "local robust z-scores per cell against its own history; "
+            "learning = not enough data yet; features: lead_top and lag_bottom in mV, "
+            "resistance relative to the median cell, self_discharge in mV/day",
         },
     }
 

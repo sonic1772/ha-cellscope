@@ -1,0 +1,157 @@
+{
+  "entity": {
+    "sensor": {
+      "cell_spread": {
+        "default": "mdi:arrow-expand-vertical"
+      },
+      "highest_cell": {
+        "default": "mdi:battery-arrow-up"
+      },
+      "lowest_cell": {
+        "default": "mdi:battery-arrow-down"
+      },
+      "detector_state": {
+        "default": "mdi:radar",
+        "state": {
+          "idle": "mdi:sleep",
+          "upper_knee": "mdi:battery-charging-high",
+          "lower_knee": "mdi:battery-low",
+          "no_data": "mdi:help-circle-outline"
+        }
+      },
+      "event_count": {
+        "default": "mdi:counter"
+      },
+      "last_upper_knee_first_cell": {
+        "default": "mdi:battery-arrow-up-outline"
+      },
+      "last_lower_knee_first_cell": {
+        "default": "mdi:battery-arrow-down-outline"
+      },
+      "most_conspicuous_cell": {
+        "default": "mdi:battery-alert-variant-outline"
+      },
+      "cell_status": {
+        "default": "mdi:battery-heart-variant",
+        "state": {
+          "ok": "mdi:battery-check",
+          "watch": "mdi:battery-alert-variant-outline",
+          "conspicuous": "mdi:battery-alert"
+        }
+      },
+      "cell_cause": {
+        "default": "mdi:magnify"
+      },
+      "cell_rank_top": {
+        "default": "mdi:podium"
+      },
+      "cell_rank_bottom": {
+        "default": "mdi:podium"
+      },
+      "pack_resistance": {
+        "default": "mdi:omega"
+      },
+      "cell_resistance": {
+        "default": "mdi:omega"
+      },
+      "resistance_measurements": {
+        "default": "mdi:counter"
+      },
+      "rest_phases": {
+        "default": "mdi:sleep"
+      },
+      "balancing_need": {
+        "default": "mdi:scale-balance",
+        "state": {
+          "none": "mdi:scale-balance",
+          "recommended": "mdi:scale-unbalanced",
+          "urgent": "mdi:alert"
+        }
+      },
+      "balancing_time": {
+        "default": "mdi:scale-balance"
+      },
+      "balancing_activations": {
+        "default": "mdi:counter"
+      },
+      "balancing_effect": {
+        "default": "mdi:scale-balance"
+      },
+      "cell_self_discharge": {
+        "default": "mdi:battery-minus-outline"
+      },
+      "soh": {
+        "default": "mdi:battery-heart-variant"
+      },
+      "measured_capacity": {
+        "default": "mdi:battery-high"
+      },
+      "soh_80_forecast": {
+        "default": "mdi:calendar-clock"
+      },
+      "soc_error": {
+        "default": "mdi:percent-circle-outline"
+      },
+      "charged_ah": {
+        "default": "mdi:battery-plus-outline"
+      },
+      "discharged_ah": {
+        "default": "mdi:battery-minus-outline"
+      },
+      "equivalent_full_cycles": {
+        "default": "mdi:battery-sync-outline"
+      },
+      "high_soc_time": {
+        "default": "mdi:battery-clock-outline"
+      },
+      "cold_charge_time": {
+        "default": "mdi:snowflake-thermometer"
+      },
+      "capacity_test": {
+        "default": "mdi:battery-clock",
+        "state": {
+          "idle": "mdi:battery-clock-outline",
+          "armed": "mdi:battery-clock"
+        }
+      },
+      "anomaly_detection": {
+        "default": "mdi:chart-bell-curve",
+        "state": {
+          "learning": "mdi:school-outline",
+          "normal": "mdi:chart-bell-curve",
+          "anomaly": "mdi:alert-decagram-outline"
+        }
+      },
+      "ai_diagnosis": {
+        "default": "mdi:robot-outline"
+      }
+    },
+    "binary_sensor": {
+      "capacity_test_possible": {
+        "default": "mdi:battery-clock-outline",
+        "state": {
+          "on": "mdi:battery-clock",
+          "off": "mdi:battery-clock-outline"
+        }
+      },
+      "full_charge_recommended": {
+        "default": "mdi:battery-charging-100",
+        "state": {
+          "on": "mdi:battery-charging-100",
+          "off": "mdi:battery-check-outline"
+        }
+      }
+    },
+    "button": {
+      "start_capacity_test": {
+        "default": "mdi:play-circle-outline"
+      },
+      "cancel_capacity_test": {
+        "default": "mdi:stop-circle-outline"
+      },
+      "create_ai_diagnosis": {
+        "default": "mdi:robot-outline"
+      }
+    }
+  }
+}

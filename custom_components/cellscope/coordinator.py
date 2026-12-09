@@ -27,6 +27,7 @@ from homeassistant.util import dt as dt_util
 
 from . import ai
 from .analysis import AnalysisResult, analyze
+from .anomaly import AnomalyResult, detect_anomalies
 from .capacity import (
     CapacityTracker,
     TestConditions,
@@ -66,6 +67,7 @@ from .const import (
     DEFAULT_TEST_SEASON_START,
     DOMAIN,
     EVENT_AI_DIAGNOSIS,
+    EVENT_ANOMALY,
     EVENT_CAPACITY_MEASURED,
     EVENT_RECORDED,
     ISSUE_CONSPICUOUS_CELL,
@@ -118,6 +120,7 @@ class AkkuSnapshot:
     test_armed: bool = False
     full_charge: FullChargeRecommendation | None = None
     resistance_trend: list[str | None] = field(default_factory=list)
+    anomaly: AnomalyResult | None = None
 
     @property
     def pack_resistance_mohm(self) -> float | None:
@@ -232,6 +235,8 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
             options.get(CONF_DEVIATION_THRESHOLD_MV, DEFAULT_DEVIATION_THRESHOLD_MV)
         )
         self._analysis = AnalysisResult()
+        self._anomaly: AnomalyResult | None = None
+        self._sources_available = True
 
         capacity = float(data[CONF_CAPACITY_AH])
         min_step = capacity * float(options.get(CONF_MIN_LOAD_STEP_C, DEFAULT_MIN_LOAD_STEP_C))
@@ -279,7 +284,7 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
             self.diagnosis = stored.get("ai_diagnosis")
             if armed := stored.get("capacity_test_armed_until"):
                 self.test_armed_until = dt_util.parse_datetime(armed)
-        self._reanalyze()
+        self._reanalyze(notify=False)
         tracked = [*self.cell_entities, self.current_entity]
         if self.balancer_entity:
             tracked.append(self.balancer_entity)
@@ -340,6 +345,7 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
                 self._add_record(self._rest_phases, rest)
         else:
             self.detector.state = DetectorState.NO_DATA
+        self._log_availability(all(v is not None for v in cells) and current is not None)
 
         balancer_active = self._read_balancer()
         balancing_need = self._balancing_need()
@@ -376,6 +382,7 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
                 soc_error,
                 min_temp,
             ),
+            anomaly=self._anomaly,
             resistance_trend=trend_per_cell(self._resistance, "r_mohm", self.cell_count, now),
         )
         # Laufende Zähler (Ah, Zeiten) höchstens alle 5 Minuten schreiben,
@@ -482,6 +489,38 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
         records.append(record)
         del records[:-MAX_STORED_MEASUREMENTS]
         self._schedule_save()
+        self._update_anomalies()
+
+    def _log_availability(self, available: bool) -> None:
+        """Meldet einmal, wenn Quellwerte fehlen, und einmal, wenn sie zurück sind."""
+        if available == self._sources_available:
+            return
+        self._sources_available = available
+        if available:
+            LOGGER.info("Quellwerte für %s sind wieder vollständig", self.config_entry.title)
+        else:
+            LOGGER.info(
+                "Quellwerte für %s fehlen (Zellspannungen oder Strom unbekannt)",
+                self.config_entry.title,
+            )
+
+    def _update_anomalies(self, notify: bool = True) -> None:
+        """Bewertet die Anomalien neu und meldet neu hinzugekommene."""
+        before = {(a.cell, a.feature) for a in self._anomaly.anomalies} if self._anomaly else set()
+        self._anomaly = detect_anomalies(
+            self._events, self._resistance, self._rest_phases, self.cell_count
+        )
+        new = [a for a in self._anomaly.anomalies if (a.cell, a.feature) not in before]
+        if notify and new:
+            self.hass.bus.async_fire(
+                EVENT_ANOMALY,
+                {
+                    "config_entry_id": self.config_entry.entry_id,
+                    "name": self.config_entry.title,
+                    "anomalies": [a.as_dict() for a in new],
+                    "cells": sorted({a.cell for a in new}),
+                },
+            )
 
     def _data_to_store(self) -> dict[str, Any]:
         return {
@@ -601,8 +640,9 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
             "conspicuous_cells": self._analysis.conspicuous_cells,
         }
 
-    def _reanalyze(self) -> None:
+    def _reanalyze(self, notify: bool = True) -> None:
         """Wertet die Ereignisse neu aus und pflegt den Reparatur-Eintrag."""
+        self._update_anomalies(notify)
         self._analysis = analyze(
             self._events, self.cell_count, self.analysis_window, self.threshold_mv
         )

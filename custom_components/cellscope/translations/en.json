@@ -79,7 +79,9 @@
           "min_load_step_c": "Minimum load step",
           "invert_current": "Invert current direction",
           "analysis_window": "Analysis window",
-          "deviation_threshold_mv": "Cell deviation threshold"
+          "deviation_threshold_mv": "Cell deviation threshold",
+          "test_season_start_month": "Capacity test from month",
+          "test_season_end_month": "Capacity test until month"
         },
         "data_description": {
           "upper_knee_v": "Cell voltage above which a charge event is recorded.",
@@ -88,7 +90,9 @@
           "min_load_step_c": "Load step for internal resistance measurement, relative to capacity. 0.15 C is 15 A at 100 Ah.",
           "invert_current": "Enable if the current is negative while charging.",
           "analysis_window": "Number of charge and discharge events averaged per edge.",
-          "deviation_threshold_mv": "From this average deviation a cell is marked as 'watch', from twice this value as 'conspicuous'."
+          "deviation_threshold_mv": "From this average deviation a cell is marked as 'watch', from twice this value as 'conspicuous'.",
+          "test_season_start_month": "First month in which a capacity test is allowed (1 to 12).",
+          "test_season_end_month": "Last allowed month. If it is before the first month, the period spans the turn of the year."
         }
       }
     },
@@ -212,11 +216,56 @@
       },
       "cell_self_discharge": {
         "name": "Cell {cell} self-discharge"
+      },
+      "soh": {
+        "name": "State of health"
+      },
+      "measured_capacity": {
+        "name": "Measured capacity"
+      },
+      "soh_80_forecast": {
+        "name": "Forecast 80% SoH"
+      },
+      "soc_error": {
+        "name": "SoC error at full charge"
+      },
+      "charged_ah": {
+        "name": "Charged Ah"
+      },
+      "discharged_ah": {
+        "name": "Discharged Ah"
+      },
+      "equivalent_full_cycles": {
+        "name": "Equivalent full cycles"
+      },
+      "high_soc_time": {
+        "name": "Time at high state of charge"
+      },
+      "cold_charge_time": {
+        "name": "Charging in the cold"
+      },
+      "capacity_test": {
+        "name": "Capacity test",
+        "state": {
+          "idle": "Idle",
+          "armed": "Armed"
+        }
       }
     },
     "binary_sensor": {
       "cell_problem": {
         "name": "Cell problem"
+      },
+      "capacity_test_possible": {
+        "name": "Capacity test possible"
+      }
+    },
+    "button": {
+      "start_capacity_test": {
+        "name": "Start capacity test"
+      },
+      "cancel_capacity_test": {
+        "name": "Cancel capacity test"
       }
     }
   },
@@ -224,6 +273,11 @@
     "conspicuous_cell": {
       "title": "Conspicuous cell in {name}",
       "description": "CellScope rates cell {cells} of {name} as conspicuous. Check the cells' cause sensors: for 'imbalance' a longer full charge with balancing usually helps, for 'low capacity' the cell is losing capacity. This issue disappears on its own once no cell is conspicuous."
+    }
+  },
+  "exceptions": {
+    "capacity_test_not_possible": {
+      "message": "A capacity test is not advisable right now. Not met: {reasons} (season = outside the allowed months, temperature = battery below 15 °C, not_full = no full charge in the last 24 hours)."
     }
   }
 }

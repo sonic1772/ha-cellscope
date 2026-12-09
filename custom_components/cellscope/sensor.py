@@ -17,7 +17,12 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import EntityCategory, UnitOfElectricPotential, UnitOfTime
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfElectricPotential,
+    UnitOfTime,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -52,6 +57,20 @@ class AkkuSensorDescription(SensorEntityDescription):
 
     value_fn: Callable[[AkkuSnapshot], Any]
     exists_fn: Callable[[CellScopeCoordinator], bool] = lambda _: True
+
+
+def _has_soc(coordinator: CellScopeCoordinator) -> bool:
+    return coordinator.soc_entity is not None
+
+
+def _has_temperature(coordinator: CellScopeCoordinator) -> bool:
+    return bool(coordinator.temperature_entities)
+
+
+def _last_capacity(snapshot: AkkuSnapshot) -> float | None:
+    if snapshot.capacity and snapshot.capacity.measurements:
+        return snapshot.capacity.measurements[-1]["capacity_ah"]
+    return None
 
 
 def _has_balancer(coordinator: CellScopeCoordinator) -> bool:
@@ -197,6 +216,95 @@ AKKU_SENSORS: tuple[AkkuSensorDescription, ...] = (
         suggested_display_precision=0,
         exists_fn=_has_balancer,
         value_fn=lambda s: s.balancing.last_effect_mv if s.balancing else None,
+    ),
+    AkkuSensorDescription(
+        key="soh",
+        translation_key="soh",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda s: s.capacity.soh_percent() if s.capacity else None,
+    ),
+    AkkuSensorDescription(
+        key="measured_capacity",
+        translation_key="measured_capacity",
+        native_unit_of_measurement="Ah",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=_last_capacity,
+    ),
+    AkkuSensorDescription(
+        key="soh_80_forecast",
+        translation_key="soh_80_forecast",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda s: s.soh_forecast,
+    ),
+    AkkuSensorDescription(
+        key="soc_error",
+        translation_key="soc_error",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        exists_fn=_has_soc,
+        value_fn=lambda s: s.soc_error_pct,
+    ),
+    AkkuSensorDescription(
+        key="charged_ah",
+        translation_key="charged_ah",
+        native_unit_of_measurement="Ah",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda s: round(s.capacity.charged_ah, 2) if s.capacity else None,
+    ),
+    AkkuSensorDescription(
+        key="discharged_ah",
+        translation_key="discharged_ah",
+        native_unit_of_measurement="Ah",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda s: round(s.capacity.discharged_ah, 2) if s.capacity else None,
+    ),
+    AkkuSensorDescription(
+        key="equivalent_full_cycles",
+        translation_key="equivalent_full_cycles",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        suggested_display_precision=1,
+        value_fn=lambda s: (
+            s.capacity.equivalent_full_cycles(s.rated_ah) if s.capacity and s.rated_ah else None
+        ),
+    ),
+    AkkuSensorDescription(
+        key="high_soc_time",
+        translation_key="high_soc_time",
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        suggested_unit_of_measurement=UnitOfTime.HOURS,
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        exists_fn=_has_soc,
+        value_fn=lambda s: round(s.capacity.high_soc_seconds) if s.capacity else None,
+    ),
+    AkkuSensorDescription(
+        key="cold_charge_time",
+        translation_key="cold_charge_time",
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        suggested_unit_of_measurement=UnitOfTime.HOURS,
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        suggested_display_precision=1,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        exists_fn=_has_temperature,
+        value_fn=lambda s: round(s.capacity.cold_charge_seconds) if s.capacity else None,
+    ),
+    AkkuSensorDescription(
+        key="capacity_test",
+        translation_key="capacity_test",
+        device_class=SensorDeviceClass.ENUM,
+        options=["idle", "armed"],
+        value_fn=lambda s: "armed" if s.test_armed else "idle",
     ),
 )
 

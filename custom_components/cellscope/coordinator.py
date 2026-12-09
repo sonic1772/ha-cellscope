@@ -18,7 +18,16 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .analysis import AnalysisResult, analyze
+from .capacity import (
+    CapacityTracker,
+    TestConditions,
+    check_test_conditions,
+    forecast_soh_date,
+    soc_jump,
+)
 from .const import (
+    CAPACITY_TEST_ARM_HOURS,
+    CAPACITY_TEST_MIN_TEMP_C,
     CONF_ANALYSIS_WINDOW,
     CONF_BALANCER_ENTITY,
     CONF_CAPACITY_AH,
@@ -30,11 +39,18 @@ from .const import (
     CONF_LOWER_KNEE_V,
     CONF_MIN_LOAD_STEP_C,
     CONF_REST_CURRENT_A,
+    CONF_SOC_ENTITY,
+    CONF_TEMPERATURE_ENTITIES,
+    CONF_TEST_SEASON_END,
+    CONF_TEST_SEASON_START,
     CONF_UPPER_KNEE_V,
     DEFAULT_ANALYSIS_WINDOW,
     DEFAULT_DEVIATION_THRESHOLD_MV,
     DEFAULT_MIN_LOAD_STEP_C,
+    DEFAULT_TEST_SEASON_END,
+    DEFAULT_TEST_SEASON_START,
     DOMAIN,
+    EVENT_CAPACITY_MEASURED,
     EVENT_RECORDED,
     ISSUE_CONSPICUOUS_CELL,
     LOGGER,
@@ -70,6 +86,12 @@ class AkkuSnapshot:
     balancer_active: bool | None = None
     balancing: BalancingStats | None = None
     balancing_need: str | None = None
+    capacity: CapacityTracker | None = None
+    rated_ah: float | None = None
+    soh_forecast: datetime | None = None
+    soc_error_pct: float | None = None
+    test_conditions: TestConditions | None = None
+    test_armed: bool = False
 
     @property
     def pack_resistance_mohm(self) -> float | None:
@@ -197,6 +219,18 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
         self._resistance: list[dict[str, Any]] = []
         self._rest_phases: list[dict[str, Any]] = []
 
+        self.rated_ah = capacity
+        self.soc_entity: str | None = data.get(CONF_SOC_ENTITY) or None
+        self.temperature_entities: list[str] = list(data.get(CONF_TEMPERATURE_ENTITIES) or [])
+        self.season = (
+            int(options.get(CONF_TEST_SEASON_START, DEFAULT_TEST_SEASON_START)),
+            int(options.get(CONF_TEST_SEASON_END, DEFAULT_TEST_SEASON_END)),
+        )
+        self.capacity = CapacityTracker()
+        self.test_armed_until: datetime | None = None
+        self._soc_readings: list[float] = []
+        self._last_routine_save: datetime | None = None
+
     async def _async_setup(self) -> None:
         """Lädt gespeicherte Ereignisse und abonniert die Quell-Entitäten."""
         stored = await self._store.async_load()
@@ -205,6 +239,9 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
             self._resistance = stored.get("resistance", [])
             self._rest_phases = stored.get("rest_phases", [])
             self.balancing = BalancingStats.from_dict(stored.get("balancing"))
+            self.capacity = CapacityTracker.from_dict(stored.get("capacity"))
+            if armed := stored.get("capacity_test_armed_until"):
+                self.test_armed_until = dt_util.parse_datetime(armed)
         self._reanalyze()
         tracked = [*self.cell_entities, self.current_entity]
         if self.balancer_entity:
@@ -233,10 +270,33 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
         """Liest den aktuellen Stand und füttert die Ereigniserkennung."""
         now = dt_util.utcnow()
         cells, current = self._read_snapshot(now)
+        soc = _read_number(self.hass.states.get(self.soc_entity)) if self.soc_entity else None
+        min_temp = self._min_temperature()
+        self.capacity.integrate(now, current, soc, min_temp)
+        if self.test_armed_until is not None and now > self.test_armed_until:
+            self.test_armed_until = None
+
         if all(v is not None for v in cells):
             sample = Sample(now, current, tuple(v for v in cells if v is not None))
-            if (finished := self.detector.add(sample)) is not None:
+            state_before = self.detector.state
+            finished = self.detector.add(sample)
+            if (
+                self.detector.state is DetectorState.UPPER_KNEE
+                and soc is not None
+                and (not self._soc_readings or self._soc_readings[-1] != soc)
+            ):
+                self._soc_readings.append(soc)
+            if finished is not None:
+                if finished["type"] == EventType.UPPER_KNEE.value:
+                    finished["soc_jump_pct"] = soc_jump(self._soc_readings)
+                    self._soc_readings = []
+                    self.capacity.mark_full(now)
                 self._add_event(finished)
+            if (
+                self.detector.state is DetectorState.LOWER_KNEE
+                and state_before is not DetectorState.LOWER_KNEE
+            ):
+                self._lower_knee_reached(now)
             if (measurement := self.resistance_detector.add(sample)) is not None:
                 self._add_record(self._resistance, measurement)
             if (rest := self.rest_tracker.add(sample)) is not None:
@@ -263,11 +323,76 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
             balancer_active=balancer_active,
             balancing=self.balancing if self.balancer_entity else None,
             balancing_need=self._balancing_need(),
+            capacity=self.capacity,
+            rated_ah=self.rated_ah,
+            soh_forecast=forecast_soh_date(self.capacity.measurements),
+            soc_error_pct=self._last_soc_error(),
+            test_conditions=self.test_conditions(min_temp),
+            test_armed=self.test_armed_until is not None,
         )
+        # Laufende Zähler (Ah, Zeiten) höchstens alle 5 Minuten schreiben,
+        # um die Speicherkarte zu schonen; Ereignisse werden sofort gespeichert
+        if self._last_routine_save is None or now - self._last_routine_save >= timedelta(minutes=5):
+            self._last_routine_save = now
+            self._schedule_save()
         if self.balancer_entity:
             self.balancing.update(now, balancer_active, snapshot.spread_mv)
-            self._schedule_save()
         return snapshot
+
+    def _min_temperature(self) -> float | None:
+        temps = [_read_number(self.hass.states.get(e)) for e in self.temperature_entities]
+        valid = [t for t in temps if t is not None]
+        return min(valid) if valid else None
+
+    def _last_soc_error(self) -> float | None:
+        for event in reversed(self._events):
+            if event["type"] == EventType.UPPER_KNEE.value and "soc_jump_pct" in event:
+                return event["soc_jump_pct"]
+        return None
+
+    def _last_full(self) -> datetime | None:
+        for event in reversed(self._events):
+            if event["type"] == EventType.UPPER_KNEE.value:
+                return dt_util.parse_datetime(event["end"])
+        return None
+
+    def test_conditions(self, min_temp: float | None = None) -> TestConditions:
+        """Prüft Jahreszeit, Temperatur und letzte Vollladung für den Kapazitätstest."""
+        if min_temp is None:
+            min_temp = self._min_temperature()
+        return check_test_conditions(
+            dt_util.now(),
+            self.season[0],
+            self.season[1],
+            min_temp,
+            CAPACITY_TEST_MIN_TEMP_C,
+            self._last_full(),
+        )
+
+    def arm_capacity_test(self) -> None:
+        """Merkt sich, dass die nächste Entladung bis zum unteren Knie ein Test ist."""
+        self.test_armed_until = dt_util.utcnow() + timedelta(hours=CAPACITY_TEST_ARM_HOURS)
+        self._schedule_save()
+
+    def cancel_capacity_test(self) -> None:
+        """Bricht einen gestarteten Test ab."""
+        self.test_armed_until = None
+        self._schedule_save()
+
+    def _lower_knee_reached(self, now: datetime) -> None:
+        test = self.test_armed_until is not None
+        result = self.capacity.mark_empty(now, self.rated_ah, test=test)
+        if result is None:
+            return
+        self.test_armed_until = None
+        self.hass.bus.async_fire(
+            EVENT_CAPACITY_MEASURED,
+            {
+                "config_entry_id": self.config_entry.entry_id,
+                "name": self.config_entry.title,
+                **result,
+            },
+        )
 
     def _balancing_need(self) -> str | None:
         """Bewertet die Zellabweichung am oberen Knie der letzten Vollladung."""
@@ -306,6 +431,10 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
             "resistance": self._resistance,
             "rest_phases": self._rest_phases,
             "balancing": self.balancing.as_dict(),
+            "capacity": self.capacity.as_dict(),
+            "capacity_test_armed_until": (
+                self.test_armed_until.isoformat() if self.test_armed_until else None
+            ),
         }
 
     def _schedule_save(self) -> None:

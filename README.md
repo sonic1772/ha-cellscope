@@ -1,6 +1,6 @@
-# CellScope
+<p align="center"><img src="assets/social-preview.png" width="640" alt="CellScope"></p>
 
-<img src="custom_components/cellscope/brand/icon.png" width="96" align="right" alt="CellScope Icon">
+# CellScope
 
 CellScope ist eine Home-Assistant-Integration zur Zell- und Alterungsanalyse von Akkus. Sie liest vorhandene Sensoren deines BMS (z. B. Daly über serialbattery, JK, JBD, Seplos über ESPHome) und erkennt, welche Zellen schwächeln, ob Balancing nötig ist und wie stark der Akku altert.
 

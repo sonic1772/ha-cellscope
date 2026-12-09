@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 – erster Release
+## 0.7.0 – erster Release (Vorabversion)
 
 CellScope analysiert Zellen und Alterung beliebiger Akkus aus vorhandenen BMS-Sensoren. Es steuert nichts.
 

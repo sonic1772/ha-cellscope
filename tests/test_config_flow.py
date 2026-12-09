@@ -129,6 +129,7 @@ async def test_options_flow(hass: HomeAssistant) -> None:
         CONF_DEVIATION_THRESHOLD_MV: 20,
         "test_season_start_month": 10.0,
         "test_season_end_month": 3,
+        "full_charge_interval_days": 21.0,
     }
     result = await hass.config_entries.options.async_configure(result["flow_id"], new)
     assert result["errors"] == {"base": "knee_order"}
@@ -141,6 +142,7 @@ async def test_options_flow(hass: HomeAssistant) -> None:
     assert entry.options[CONF_ANALYSIS_WINDOW] == 8
     assert entry.runtime_data.threshold_mv == 20.0
     assert entry.runtime_data.season == (10, 3)
+    assert entry.runtime_data.full_charge_interval_days == 21
 
 
 async def test_reconfigure_changes_size(hass: HomeAssistant) -> None:

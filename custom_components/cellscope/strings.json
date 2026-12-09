@@ -81,7 +81,8 @@
           "analysis_window": "Analysis window",
           "deviation_threshold_mv": "Cell deviation threshold",
           "test_season_start_month": "Capacity test from month",
-          "test_season_end_month": "Capacity test until month"
+          "test_season_end_month": "Capacity test until month",
+          "full_charge_interval_days": "Full charge interval"
         },
         "data_description": {
           "upper_knee_v": "Cell voltage above which a charge event is recorded.",
@@ -92,7 +93,8 @@
           "analysis_window": "Number of charge and discharge events averaged per edge.",
           "deviation_threshold_mv": "From this average deviation a cell is marked as 'watch', from twice this value as 'conspicuous'.",
           "test_season_start_month": "First month in which a capacity test is allowed (1 to 12).",
-          "test_season_end_month": "Last allowed month. If it is before the first month, the period spans the turn of the year."
+          "test_season_end_month": "Last allowed month. If it is before the first month, the period spans the turn of the year.",
+          "full_charge_interval_days": "After this many days without a full charge, 'Full charge recommended' turns on."
         }
       }
     },
@@ -258,6 +260,32 @@
       },
       "capacity_test_possible": {
         "name": "Capacity test possible"
+      },
+      "full_charge_recommended": {
+        "name": "Full charge recommended",
+        "state_attributes": {
+          "reasons": {
+            "name": "Reasons",
+            "state": {
+              "never_full": "No full charge recorded yet",
+              "balancing": "Balancing needed",
+              "interval": "Interval reached",
+              "soc_drift": "State of charge display drifted"
+            }
+          },
+          "blocked_by": {
+            "name": "Blocked by",
+            "state": {
+              "temperature": "Too cold"
+            }
+          },
+          "days_since_full": {
+            "name": "Days since full charge"
+          },
+          "due": {
+            "name": "Due"
+          }
+        }
       }
     },
     "button": {

@@ -31,6 +31,7 @@ from .const import (
     CONF_CHEMISTRY,
     CONF_CURRENT_ENTITY,
     CONF_DEVIATION_THRESHOLD_MV,
+    CONF_FULL_CHARGE_INTERVAL_DAYS,
     CONF_INVERT_CURRENT,
     CONF_LOWER_KNEE_V,
     CONF_MIN_LOAD_STEP_C,
@@ -42,6 +43,7 @@ from .const import (
     CONF_UPPER_KNEE_V,
     DEFAULT_ANALYSIS_WINDOW,
     DEFAULT_DEVIATION_THRESHOLD_MV,
+    DEFAULT_FULL_CHARGE_INTERVAL_DAYS,
     DEFAULT_MIN_LOAD_STEP_C,
     DEFAULT_REST_CURRENT_A,
     DEFAULT_TEST_SEASON_END,
@@ -252,7 +254,12 @@ class CellScopeOptionsFlow(OptionsFlowWithReload):
             if user_input[CONF_LOWER_KNEE_V] >= user_input[CONF_UPPER_KNEE_V]:
                 errors["base"] = "knee_order"
             else:
-                for key in (CONF_ANALYSIS_WINDOW, CONF_TEST_SEASON_START, CONF_TEST_SEASON_END):
+                for key in (
+                    CONF_ANALYSIS_WINDOW,
+                    CONF_TEST_SEASON_START,
+                    CONF_TEST_SEASON_END,
+                    CONF_FULL_CHARGE_INTERVAL_DAYS,
+                ):
                     user_input[key] = int(user_input[key])
                 return self.async_create_entry(data=user_input)
 
@@ -308,6 +315,15 @@ class CellScopeOptionsFlow(OptionsFlowWithReload):
                         mode=selector.NumberSelectorMode.BOX,
                     )
                 ),
+                vol.Required(CONF_FULL_CHARGE_INTERVAL_DAYS): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=1,
+                        max=365,
+                        step=1,
+                        unit_of_measurement="d",
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
+                ),
             }
         )
         return self.async_show_form(
@@ -320,6 +336,7 @@ class CellScopeOptionsFlow(OptionsFlowWithReload):
                     CONF_DEVIATION_THRESHOLD_MV: DEFAULT_DEVIATION_THRESHOLD_MV,
                     CONF_TEST_SEASON_START: DEFAULT_TEST_SEASON_START,
                     CONF_TEST_SEASON_END: DEFAULT_TEST_SEASON_END,
+                    CONF_FULL_CHARGE_INTERVAL_DAYS: DEFAULT_FULL_CHARGE_INTERVAL_DAYS,
                     **self.config_entry.options,
                 },
             ),

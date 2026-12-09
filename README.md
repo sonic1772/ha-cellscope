@@ -27,6 +27,7 @@ CellScope steuert nichts. Es beobachtet nur und speichert Messereignisse dauerha
 - Begleiteter Kapazitätstest, siehe unten.
 - Empfehlung „Vollladung sinnvoll“ als Binärsensor mit Begründung, siehe unten.
 - Eigene Seite „CellScope“ in der Seitenleiste, siehe unten.
+- Optionale KI-Diagnose über die AI-Task-Funktion von Home Assistant, mit jedem lokalen oder Cloud-Modell, siehe unten.
 - Diagnosedaten zum Herunterladen.
 
 ## Installation
@@ -64,6 +65,8 @@ Für einen weiteren Akku die Integration einfach noch einmal hinzufügen. Akkugr
 | Auswertungsfenster | 5 Ereignisse | so viele Ereignisse je Rand fließen ins Zellranking |
 | Schwelle Zellabweichung | 15 mV | ab hier „beobachten“, ab dem Doppelten „auffällig“ |
 | Intervall für Vollladung | 14 Tage | danach schaltet „Vollladung sinnvoll“ spätestens ein |
+| KI-Aufgabe für die Diagnose | leer (aus) | beliebige AI-Task-Entität, siehe „KI-Diagnose“ |
+| Automatisch nach Ereignissen diagnostizieren | an | neue Diagnose nach Vollladung und tiefer Entladung, höchstens einmal pro Stunde |
 
 ## Entitäten
 
@@ -78,6 +81,7 @@ Für einen weiteren Akku die Integration einfach noch einmal hinzufügen. Akkugr
 | Akku | SoC-Fehler bei Vollmeldung, Zeit bei hohem Ladestand | nur mit Ladestand-Entität |
 | Akku | Laden bei Kälte | nur mit Temperatur-Entitäten |
 | Akku | Vollladung sinnvoll (binär) | Attribute `reasons`, `blocked_by`, `days_since_full`, `due` |
+| Akku | KI-Diagnose, Knopf „KI-Diagnose erstellen“ | nur mit gewählter KI-Aufgabe |
 | Akku | Kapazitätstest (Status), Kapazitätstest möglich (binär), Knöpfe Starten/Abbrechen | begleiteter Test |
 | Zelle | Abweichung vom Mittel, Status, Ursache, Innenwiderstand, Selbstentladung | pro Zelle |
 | Zelle | Rang oben/unten, Vorsprung oben, Abstand unten | standardmäßig deaktiviert |
@@ -128,6 +132,45 @@ Sobald ein Akku eingerichtet ist, erscheint „CellScope“ in der Seitenleiste.
 
 Die Seite aktualisiert sich alle 30 Sekunden und folgt dem hellen oder dunklen Design von Home Assistant.
 
+## KI-Diagnose
+
+CellScope legt sich auf kein Sprachmodell fest. Es nutzt die AI-Task-Funktion von Home Assistant (`ai_task`), du wählst in den Optionen des Akkus eine beliebige AI-Task-Entität. Ohne gewählte Entität bleibt die KI-Diagnose aus, alles andere läuft mit den Regeln weiter.
+
+Das Sprachmodell bekommt nur verdichtete Kennzahlen, keine Rohdaten: Zellranking und Ursache je Zelle, Innenwiderstand mit Trend, Selbstentladung, Balancing-Bedarf, SoH, SoC-Fehler und die letzten Ereignisse. Zurück kommen eine Kurzfassung, eine Diagnose mit Begründung, eine Empfehlung und die Angabe, ob es einen echten Befund gibt. Das Modell entscheidet nichts und schaltet nichts. Die Antwort kommt in der Sprache deiner Home-Assistant-Installation.
+
+### Einrichten
+
+1. Eine KI-Integration hinzufügen: Einstellungen → Geräte & Dienste → Integration hinzufügen, z. B.
+   - lokal: **Ollama** (eigener Ollama-Server im Netz, z. B. mit einem Modell wie Llama oder Qwen),
+   - Cloud: **OpenAI**, **Google Generative AI** (Gemini) oder **Anthropic** (API-Schlüssel nötig).
+2. Prüfen, dass die Integration eine AI-Task-Entität (`ai_task.…`) anlegt. Falls nicht, auf der Seite der Integration einen Dienst vom Typ „AI Task“ hinzufügen.
+3. CellScope → Konfigurieren → „KI-Aufgabe für die Diagnose“ wählen.
+4. Mit dem Knopf „KI-Diagnose erstellen“ oder auf der Seite mit „Jetzt erstellen“ die erste Diagnose anstoßen.
+
+Kleine lokale Modelle liefern manchmal keine saubere Struktur. CellScope übernimmt dann den Text als Diagnose ohne Befund-Angabe.
+
+### Ausgaben
+
+- Sensor „KI-Diagnose“: Zustand ist die Kurzfassung, der volle Text, die Empfehlung, `finding`, `severity` und der Zeitpunkt stehen in den Attributen.
+- Ereignis `cellscope_ai_diagnosis` nach jeder Diagnose, z. B. für eine Push-Meldung nur bei echten Befunden:
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: cellscope_ai_diagnosis
+    event_data:
+      finding: true
+actions:
+  - action: notify.mobile_app_mein_handy
+    data:
+      title: "{{ trigger.event.data.name }}: KI-Diagnose"
+      message: "{{ trigger.event.data.summary }} {{ trigger.event.data.recommendation }}"
+```
+
+- Auf der Seite: eigene Karte mit Diagnose, Empfehlung und den Daten, auf denen sie beruht. Admins können dort eine neue Diagnose anstoßen.
+
+Bei einem Cloud-Modell verursacht jede Diagnose Kosten beim Anbieter. Die automatische Diagnose läuft deshalb höchstens einmal pro Stunde und lässt sich in den Optionen abschalten.
+
 ## Beispiel: Zusammenfassung nach der Vollladung
 
 ```yaml
@@ -173,7 +216,7 @@ Einstellungen → Geräte & Dienste → CellScope → Eintrag löschen. Der gesp
 
 ## Geplant
 
-Optionale KI-Diagnose über `ai_task`, lokale Anomalie-Erkennung.
+Lokale Anomalie-Erkennung, erster Release.
 
 ## Lizenz
 

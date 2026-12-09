@@ -82,7 +82,9 @@
           "deviation_threshold_mv": "Schwelle Zellabweichung",
           "test_season_start_month": "Kapazitätstest ab Monat",
           "test_season_end_month": "Kapazitätstest bis Monat",
-          "full_charge_interval_days": "Intervall für Vollladung"
+          "full_charge_interval_days": "Intervall für Vollladung",
+          "ai_task_entity": "KI-Aufgabe für die Diagnose",
+          "ai_auto": "Automatisch nach Ereignissen diagnostizieren"
         },
         "data_description": {
           "upper_knee_v": "Zellspannung, ab der ein Ladeereignis aufgezeichnet wird.",
@@ -94,7 +96,9 @@
           "deviation_threshold_mv": "Ab dieser mittleren Abweichung gilt eine Zelle als „beobachten“, ab dem Doppelten als „auffällig“.",
           "test_season_start_month": "Erster Monat, in dem ein Kapazitätstest erlaubt ist (1 bis 12).",
           "test_season_end_month": "Letzter erlaubter Monat. Liegt er vor dem ersten Monat, gilt der Zeitraum über den Jahreswechsel.",
-          "full_charge_interval_days": "Nach so vielen Tagen ohne Vollladung schaltet „Vollladung sinnvoll“ ein."
+          "full_charge_interval_days": "Nach so vielen Tagen ohne Vollladung schaltet „Vollladung sinnvoll“ ein.",
+          "ai_task_entity": "Beliebige AI-Task-Entität, lokal (z. B. Ollama) oder in der Cloud (z. B. OpenAI, Google Gemini, Anthropic). Leer lassen, um die KI-Diagnose auszuschalten.",
+          "ai_auto": "Schreibt nach jeder Vollladung und tiefen Entladung eine neue Diagnose, höchstens einmal pro Stunde."
         }
       }
     },
@@ -252,6 +256,41 @@
           "idle": "Nicht aktiv",
           "armed": "Vorgemerkt"
         }
+      },
+      "ai_diagnosis": {
+        "name": "KI-Diagnose",
+        "state_attributes": {
+          "diagnosis": {
+            "name": "Diagnose"
+          },
+          "recommendation": {
+            "name": "Empfehlung"
+          },
+          "finding": {
+            "name": "Befund"
+          },
+          "severity": {
+            "name": "Schwere",
+            "state": {
+              "none": "Keine",
+              "info": "Hinweis",
+              "warning": "Warnung",
+              "critical": "Kritisch"
+            }
+          },
+          "created": {
+            "name": "Erstellt"
+          },
+          "ai_task_entity": {
+            "name": "KI-Aufgabe"
+          },
+          "running": {
+            "name": "Läuft"
+          },
+          "last_error": {
+            "name": "Letzter Fehler"
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -294,6 +333,9 @@
       },
       "cancel_capacity_test": {
         "name": "Kapazitätstest abbrechen"
+      },
+      "create_ai_diagnosis": {
+        "name": "KI-Diagnose erstellen"
       }
     }
   },
@@ -306,6 +348,18 @@
   "exceptions": {
     "capacity_test_not_possible": {
       "message": "Ein Kapazitätstest ist gerade nicht sinnvoll. Nicht erfüllt: {reasons} (season = außerhalb der Jahreszeit, temperature = Akku unter 15 °C, not_full = keine Vollladung in den letzten 24 Stunden)."
+    },
+    "ai_not_configured": {
+      "message": "Für diesen Akku ist keine KI-Aufgabe gewählt. Wähle eine in den Optionen."
+    },
+    "ai_unavailable": {
+      "message": "Die Integration AI Task ist nicht geladen. Richte zuerst eine KI-Integration ein (z. B. Ollama, OpenAI, Google Gemini oder Anthropic)."
+    },
+    "ai_running": {
+      "message": "Eine Diagnose wird gerade erstellt."
+    },
+    "ai_failed": {
+      "message": "Die KI-Diagnose ist fehlgeschlagen: {error}"
     }
   }
 }

@@ -130,6 +130,8 @@ async def test_options_flow(hass: HomeAssistant) -> None:
         "test_season_start_month": 10.0,
         "test_season_end_month": 3,
         "full_charge_interval_days": 21.0,
+        "ai_task_entity": "ai_task.ollama",
+        "ai_auto": False,
     }
     result = await hass.config_entries.options.async_configure(result["flow_id"], new)
     assert result["errors"] == {"base": "knee_order"}
@@ -143,6 +145,8 @@ async def test_options_flow(hass: HomeAssistant) -> None:
     assert entry.runtime_data.threshold_mv == 20.0
     assert entry.runtime_data.season == (10, 3)
     assert entry.runtime_data.full_charge_interval_days == 21
+    assert entry.runtime_data.ai_entity == "ai_task.ollama"
+    assert entry.runtime_data.ai_auto is False
 
 
 async def test_reconfigure_changes_size(hass: HomeAssistant) -> None:

@@ -9,14 +9,23 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    State,
+    callback,
+)
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.debounce import Debouncer
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
+from . import ai
 from .analysis import AnalysisResult, analyze
 from .capacity import (
     CapacityTracker,
@@ -26,8 +35,12 @@ from .capacity import (
     soc_jump,
 )
 from .const import (
+    AI_AUTO_DELAY_SECONDS,
+    AI_AUTO_MIN_INTERVAL_MINUTES,
     CAPACITY_TEST_ARM_HOURS,
     CAPACITY_TEST_MIN_TEMP_C,
+    CONF_AI_AUTO,
+    CONF_AI_TASK_ENTITY,
     CONF_ANALYSIS_WINDOW,
     CONF_BALANCER_ENTITY,
     CONF_CAPACITY_AH,
@@ -52,6 +65,7 @@ from .const import (
     DEFAULT_TEST_SEASON_END,
     DEFAULT_TEST_SEASON_START,
     DOMAIN,
+    EVENT_AI_DIAGNOSIS,
     EVENT_CAPACITY_MEASURED,
     EVENT_RECORDED,
     ISSUE_CONSPICUOUS_CELL,
@@ -71,6 +85,7 @@ from .measurements import (
     median_per_cell,
     trend_per_cell,
 )
+from .payload import battery_payload
 from .recommendation import FullChargeRecommendation, recommend_full_charge
 
 type CellScopeConfigEntry = ConfigEntry[CellScopeCoordinator]
@@ -241,6 +256,13 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
         self.test_armed_until: datetime | None = None
         self._soc_readings: list[float] = []
         self._last_routine_save: datetime | None = None
+        self.ai_entity: str | None = options.get(CONF_AI_TASK_ENTITY) or None
+        self.ai_auto: bool = bool(options.get(CONF_AI_AUTO, True))
+        self.diagnosis: dict[str, Any] | None = None
+        self.ai_running = False
+        self.ai_last_error: str | None = None
+        self._last_auto_diagnosis: datetime | None = None
+        self._ai_scheduled: CALLBACK_TYPE | None = None
         self.full_charge_interval_days = int(
             options.get(CONF_FULL_CHARGE_INTERVAL_DAYS, DEFAULT_FULL_CHARGE_INTERVAL_DAYS)
         )
@@ -254,6 +276,7 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
             self._rest_phases = stored.get("rest_phases", [])
             self.balancing = BalancingStats.from_dict(stored.get("balancing"))
             self.capacity = CapacityTracker.from_dict(stored.get("capacity"))
+            self.diagnosis = stored.get("ai_diagnosis")
             if armed := stored.get("capacity_test_armed_until"):
                 self.test_armed_until = dt_util.parse_datetime(armed)
         self._reanalyze()
@@ -467,6 +490,7 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
             "rest_phases": self._rest_phases,
             "balancing": self.balancing.as_dict(),
             "capacity": self.capacity.as_dict(),
+            "ai_diagnosis": self.diagnosis,
             "capacity_test_armed_until": (
                 self.test_armed_until.isoformat() if self.test_armed_until else None
             ),
@@ -482,6 +506,83 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
         self._schedule_save()
         self._reanalyze()
         self.hass.bus.async_fire(EVENT_RECORDED, self._event_summary(event))
+        self._schedule_auto_diagnosis()
+
+    def _schedule_auto_diagnosis(self) -> None:
+        """Plant nach einem Ereignis eine KI-Diagnose, höchstens einmal pro Stunde."""
+        if not self.ai_entity or not self.ai_auto or self._ai_scheduled is not None:
+            return
+        now = dt_util.utcnow()
+        if self._last_auto_diagnosis is not None and now - self._last_auto_diagnosis < timedelta(
+            minutes=AI_AUTO_MIN_INTERVAL_MINUTES
+        ):
+            return
+        self._last_auto_diagnosis = now
+        # Kurz warten, damit die Kennzahlen das neue Ereignis schon enthalten
+        self._ai_scheduled = async_call_later(
+            self.hass, AI_AUTO_DELAY_SECONDS, self._async_auto_diagnosis
+        )
+
+    async def _async_auto_diagnosis(self, _now: datetime) -> None:
+        self._ai_scheduled = None
+        try:
+            await self.async_create_diagnosis()
+        except HomeAssistantError as err:
+            LOGGER.warning("KI-Diagnose für %s fehlgeschlagen: %s", self.config_entry.title, err)
+
+    async def async_create_diagnosis(self) -> dict[str, Any]:
+        """Lässt die gewählte AI-Task-Entität eine Diagnose aus den Kennzahlen schreiben."""
+        if not self.ai_entity:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="ai_not_configured")
+        if "ai_task" not in self.hass.config.components:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="ai_unavailable")
+        if self.ai_running:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="ai_running")
+
+        data = ai.build_input(battery_payload(self.config_entry))
+        self.ai_running = True
+        self.async_update_listeners()
+        try:
+            answer = await ai.async_generate(
+                self.hass,
+                task_name=f"CellScope {self.config_entry.title}",
+                entity_id=self.ai_entity,
+                instructions=ai.build_instructions(self.hass.config.language, data),
+            )
+            parsed = ai.parse_result(answer)
+        except (HomeAssistantError, TypeError) as err:
+            self.ai_last_error = str(err)
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="ai_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
+        finally:
+            self.ai_running = False
+            self.async_update_listeners()
+        self.ai_last_error = None
+        self.diagnosis = {
+            **parsed,
+            "created": dt_util.utcnow().isoformat(),
+            "ai_task_entity": self.ai_entity,
+            "basis": {
+                "upper_events": data["key_figures"]["upper_events_used"],
+                "lower_events": data["key_figures"]["lower_events_used"],
+                "resistance_measurements": data["key_figures"]["resistance_measurements"],
+                "capacity_measurements": data["key_figures"]["capacity_measurements"],
+            },
+        }
+        self._schedule_save()
+        self.hass.bus.async_fire(
+            EVENT_AI_DIAGNOSIS,
+            {
+                "config_entry_id": self.config_entry.entry_id,
+                "name": self.config_entry.title,
+                **parsed,
+            },
+        )
+        self.async_update_listeners()
+        return self.diagnosis
 
     def _event_summary(self, event: dict[str, Any]) -> dict[str, Any]:
         """Kurzfassung für den Event-Bus, z. B. für eine Push-Meldung."""
@@ -525,5 +626,8 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
 
     async def async_shutdown(self) -> None:
         """Schreibt den Speicher beim Entladen sofort."""
+        if self._ai_scheduled is not None:
+            self._ai_scheduled()
+            self._ai_scheduled = None
         await super().async_shutdown()
         await self._store.async_save(self._data_to_store())

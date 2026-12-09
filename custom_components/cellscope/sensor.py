@@ -267,6 +267,15 @@ AKKU_SENSORS: tuple[AkkuSensorDescription, ...] = (
         value_fn=lambda s: round(s.capacity.discharged_ah, 2) if s.capacity else None,
     ),
     AkkuSensorDescription(
+        key="standby_current_suggestion",
+        translation_key="standby_current_suggestion",
+        native_unit_of_measurement="A",
+        device_class=SensorDeviceClass.CURRENT,
+        suggested_display_precision=2,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda s: s.capacity.standby_suggestion() if s.capacity else None,
+    ),
+    AkkuSensorDescription(
         key="equivalent_full_cycles",
         translation_key="equivalent_full_cycles",
         state_class=SensorStateClass.TOTAL_INCREASING,

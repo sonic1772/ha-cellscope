@@ -8,6 +8,13 @@ gemessen: dem Ende einer Vollladung (oberes Knie) und dem Erreichen des
 unteren Knies beim Entladen. Weil das untere Knie nicht exakt 0 % ist, liegt
 der gemessene Wert etwas unter der wahren Kapazität. Für den Trend über Monate
 ist das unerheblich, solange die Schwellen gleich bleiben.
+
+Ruhestrom: Viele BMS (z. B. Daly) melden kleine Ströme als genau 0 A. Ist ein
+Ruhestrom eingestellt, wird er nur dann als Entladung verbucht, wenn der
+Sensor exakt 0 A meldet. Geschätzt wird er aus der Bilanz zwischen zwei
+Vollladungen: Der Akku ist beide Male gleich voll, also muss die geladene
+Menge (mal Coulomb-Wirkungsgrad) der entladenen entsprechen. Was fehlt, ist
+über die Zeit mit 0 A verbraucht worden.
 """
 
 from __future__ import annotations
@@ -27,6 +34,11 @@ MAX_SEGMENT_DAYS = 7
 SOH_MEDIAN_OF = 3
 FORECAST_MIN_DAYS = 30
 FORECAST_SOH_PERCENT = 80.0
+# Ruhestrom-Schätzung zwischen zwei Vollladungen
+COULOMB_EFFICIENCY = 0.99
+STANDBY_MIN_ZERO_HOURS = 6.0
+STANDBY_MAX_C = 0.05
+STANDBY_ESTIMATES_KEPT = 5
 
 
 @dataclass(slots=True)
@@ -43,6 +55,12 @@ class CapacityTracker:
     _last_time: datetime | None = None
     _last_current: float | None = None
     measurements: list[dict[str, Any]] = field(default_factory=list)
+    # Rohbilanz seit der letzten Vollladung, ohne eingerechneten Ruhestrom
+    cycle_start: datetime | None = None
+    cycle_charged_ah: float = 0.0
+    cycle_discharged_ah: float = 0.0
+    cycle_zero_seconds: float = 0.0
+    standby_estimates: list[dict[str, Any]] = field(default_factory=list)
 
     def integrate(
         self,
@@ -50,12 +68,23 @@ class CapacityTracker:
         current_a: float | None,
         soc: float | None = None,
         min_temp_c: float | None = None,
+        standby_a: float = 0.0,
     ) -> None:
         """Verbucht die Zeit seit dem letzten Messpunkt mit dem vorigen Strom."""
         if self._last_time is not None and self._last_current is not None:
             dt = (now - self._last_time).total_seconds()
             if 0 < dt <= MAX_INTEGRATION_GAP_S:
-                ah = self._last_current * dt / 3600
+                raw_ah = self._last_current * dt / 3600
+                if self._last_current == 0:
+                    self.cycle_zero_seconds += dt
+                    current = -standby_a if standby_a > 0 else 0.0
+                else:
+                    current = self._last_current
+                if raw_ah > 0:
+                    self.cycle_charged_ah += raw_ah
+                else:
+                    self.cycle_discharged_ah -= raw_ah
+                ah = current * dt / 3600
                 if ah > 0:
                     self.charged_ah += ah
                     self.segment_charged_ah += ah if self.segment_start else 0.0
@@ -70,11 +99,45 @@ class CapacityTracker:
         self._last_time = now
         self._last_current = current_a
 
-    def mark_full(self, now: datetime) -> None:
+    def mark_full(self, now: datetime, rated_ah: float | None = None) -> None:
         """Akku ist voll: ein neues Messsegment beginnt."""
         self.segment_start = now
         self.segment_net_ah = 0.0
         self.segment_charged_ah = 0.0
+        self._estimate_standby(now, rated_ah)
+        self.cycle_start = now
+        self.cycle_charged_ah = 0.0
+        self.cycle_discharged_ah = 0.0
+        self.cycle_zero_seconds = 0.0
+
+    def _estimate_standby(self, now: datetime, rated_ah: float | None) -> None:
+        """Schätzt den Ruhestrom aus der Bilanz seit der letzten Vollladung."""
+        start = self.cycle_start
+        if start is None or now - start > timedelta(days=MAX_SEGMENT_DAYS):
+            return
+        zero_hours = self.cycle_zero_seconds / 3600
+        if zero_hours < STANDBY_MIN_ZERO_HOURS:
+            return
+        missing_ah = self.cycle_charged_ah * COULOMB_EFFICIENCY - self.cycle_discharged_ah
+        estimate = missing_ah / zero_hours
+        if estimate < 0 or (rated_ah and estimate > rated_ah * STANDBY_MAX_C):
+            return
+        self.standby_estimates.append(
+            {
+                "start": start.isoformat(),
+                "end": now.isoformat(),
+                "standby_a": round(estimate, 3),
+                "zero_hours": round(zero_hours, 1),
+                "charged_ah": round(self.cycle_charged_ah, 2),
+                "discharged_ah": round(self.cycle_discharged_ah, 2),
+            }
+        )
+        del self.standby_estimates[:-STANDBY_ESTIMATES_KEPT]
+
+    def standby_suggestion(self) -> float | None:
+        """Median der letzten Ruhestrom-Schätzungen."""
+        values = [e["standby_a"] for e in self.standby_estimates]
+        return round(median(values), 2) if values else None
 
     def mark_empty(
         self, now: datetime, rated_ah: float, test: bool = False
@@ -118,6 +181,11 @@ class CapacityTracker:
             "segment_net_ah": self.segment_net_ah,
             "segment_charged_ah": self.segment_charged_ah,
             "measurements": self.measurements,
+            "cycle_start": self.cycle_start.isoformat() if self.cycle_start else None,
+            "cycle_charged_ah": self.cycle_charged_ah,
+            "cycle_discharged_ah": self.cycle_discharged_ah,
+            "cycle_zero_seconds": self.cycle_zero_seconds,
+            "standby_estimates": self.standby_estimates,
         }
 
     @classmethod
@@ -125,6 +193,7 @@ class CapacityTracker:
         """Lädt die gespeicherte Form."""
         data = data or {}
         start = data.get("segment_start")
+        cycle_start = data.get("cycle_start")
         return cls(
             charged_ah=float(data.get("charged_ah", 0.0)),
             discharged_ah=float(data.get("discharged_ah", 0.0)),
@@ -134,6 +203,11 @@ class CapacityTracker:
             segment_net_ah=float(data.get("segment_net_ah", 0.0)),
             segment_charged_ah=float(data.get("segment_charged_ah", 0.0)),
             measurements=list(data.get("measurements", [])),
+            cycle_start=datetime.fromisoformat(cycle_start) if cycle_start else None,
+            cycle_charged_ah=float(data.get("cycle_charged_ah", 0.0)),
+            cycle_discharged_ah=float(data.get("cycle_discharged_ah", 0.0)),
+            cycle_zero_seconds=float(data.get("cycle_zero_seconds", 0.0)),
+            standby_estimates=list(data.get("standby_estimates", [])),
         )
 
 

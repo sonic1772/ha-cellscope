@@ -84,7 +84,8 @@
           "test_season_end_month": "Kapazitätstest bis Monat",
           "full_charge_interval_days": "Intervall für Vollladung",
           "ai_task_entity": "KI-Aufgabe für die Diagnose",
-          "ai_auto": "Automatisch nach Ereignissen diagnostizieren"
+          "ai_auto": "Automatisch nach Ereignissen diagnostizieren",
+          "standby_current_a": "Ruhestrom"
         },
         "data_description": {
           "upper_knee_v": "Zellspannung, ab der ein Ladeereignis aufgezeichnet wird.",
@@ -98,7 +99,8 @@
           "test_season_end_month": "Letzter erlaubter Monat. Liegt er vor dem ersten Monat, gilt der Zeitraum über den Jahreswechsel.",
           "full_charge_interval_days": "Nach so vielen Tagen ohne Vollladung schaltet „Vollladung sinnvoll“ ein.",
           "ai_task_entity": "Beliebige AI-Task-Entität, lokal (z. B. Ollama) oder in der Cloud (z. B. OpenAI, Google Gemini, Anthropic). Leer lassen, um die KI-Diagnose auszuschalten.",
-          "ai_auto": "Schreibt nach jeder Vollladung und tiefen Entladung eine neue Diagnose, höchstens einmal pro Stunde."
+          "ai_auto": "Schreibt nach jeder Vollladung und tiefen Entladung eine neue Diagnose, höchstens einmal pro Stunde.",
+          "standby_current_a": "Wird als Entladung verbucht, solange der Stromsensor genau 0 A meldet (Totzone mancher BMS, z. B. Daly). 0 = aus. Vorschlag aus den Messungen: {standby_suggestion}"
         }
       }
     },
@@ -313,6 +315,9 @@
             "name": "Anomalien"
           }
         }
+      },
+      "standby_current_suggestion": {
+        "name": "Ruhestrom-Vorschlag"
       }
     },
     "binary_sensor": {

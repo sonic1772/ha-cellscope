@@ -33,6 +33,7 @@ CONF_DEVIATION_THRESHOLD_MV: Final = "deviation_threshold_mv"
 CONF_TEST_SEASON_START: Final = "test_season_start_month"
 CONF_TEST_SEASON_END: Final = "test_season_end_month"
 CONF_FULL_CHARGE_INTERVAL_DAYS: Final = "full_charge_interval_days"
+CONF_STANDBY_CURRENT_A: Final = "standby_current_a"
 CONF_AI_TASK_ENTITY: Final = "ai_task_entity"
 CONF_AI_AUTO: Final = "ai_auto"
 
@@ -97,6 +98,8 @@ CAPACITY_TEST_MIN_TEMP_C: Final = 15.0
 CAPACITY_TEST_ARM_HOURS: Final = 36
 # Empfehlung "Vollladung sinnvoll": spätestens nach so vielen Tagen
 DEFAULT_FULL_CHARGE_INTERVAL_DAYS: Final = 14
+# 0 = aus: Ruhestrom wird nur eingerechnet, wenn das BMS exakt 0 A meldet
+DEFAULT_STANDBY_CURRENT_A: Final = 0.0
 
 # KI-Diagnose: automatisch kurz nach einem Ereignis, höchstens einmal pro Stunde
 AI_AUTO_DELAY_SECONDS: Final = 10

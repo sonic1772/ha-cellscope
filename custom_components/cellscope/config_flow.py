@@ -39,6 +39,7 @@ from .const import (
     CONF_MIN_LOAD_STEP_C,
     CONF_REST_CURRENT_A,
     CONF_SOC_ENTITY,
+    CONF_STANDBY_CURRENT_A,
     CONF_TEMPERATURE_ENTITIES,
     CONF_TEST_SEASON_END,
     CONF_TEST_SEASON_START,
@@ -48,6 +49,7 @@ from .const import (
     DEFAULT_FULL_CHARGE_INTERVAL_DAYS,
     DEFAULT_MIN_LOAD_STEP_C,
     DEFAULT_REST_CURRENT_A,
+    DEFAULT_STANDBY_CURRENT_A,
     DEFAULT_TEST_SEASON_END,
     DEFAULT_TEST_SEASON_START,
     DOMAIN,
@@ -291,6 +293,15 @@ class CellScopeOptionsFlow(OptionsFlowWithReload):
                         mode=selector.NumberSelectorMode.BOX,
                     )
                 ),
+                vol.Required(CONF_STANDBY_CURRENT_A): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0.0,
+                        max=20.0,
+                        step=0.01,
+                        unit_of_measurement="A",
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
+                ),
                 vol.Required(CONF_MIN_LOAD_STEP_C): selector.NumberSelector(
                     selector.NumberSelectorConfig(
                         min=0.01,
@@ -343,9 +354,18 @@ class CellScopeOptionsFlow(OptionsFlowWithReload):
                     CONF_TEST_SEASON_START: DEFAULT_TEST_SEASON_START,
                     CONF_TEST_SEASON_END: DEFAULT_TEST_SEASON_END,
                     CONF_FULL_CHARGE_INTERVAL_DAYS: DEFAULT_FULL_CHARGE_INTERVAL_DAYS,
+                    CONF_STANDBY_CURRENT_A: DEFAULT_STANDBY_CURRENT_A,
                     CONF_AI_AUTO: True,
                     **self.config_entry.options,
                 },
             ),
             errors=errors,
+            description_placeholders={"standby_suggestion": self._standby_suggestion()},
         )
+
+    def _standby_suggestion(self) -> str:
+        """Ruhestrom-Vorschlag aus den Messungen, sonst ein Strich."""
+        coordinator = getattr(self.config_entry, "runtime_data", None)
+        capacity = getattr(coordinator, "capacity", None)
+        value = capacity.standby_suggestion() if capacity else None
+        return f"{value:.2f} A" if value is not None else "–"

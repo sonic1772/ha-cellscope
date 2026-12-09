@@ -119,6 +119,7 @@ async def test_options_flow(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["description_placeholders"] == {"standby_suggestion": "–"}
     new = {
         CONF_UPPER_KNEE_V: 3.10,
         CONF_LOWER_KNEE_V: 3.20,
@@ -132,6 +133,7 @@ async def test_options_flow(hass: HomeAssistant) -> None:
         "full_charge_interval_days": 21.0,
         "ai_task_entity": "ai_task.ollama",
         "ai_auto": False,
+        "standby_current_a": 0.35,
     }
     result = await hass.config_entries.options.async_configure(result["flow_id"], new)
     assert result["errors"] == {"base": "knee_order"}
@@ -147,6 +149,7 @@ async def test_options_flow(hass: HomeAssistant) -> None:
     assert entry.runtime_data.full_charge_interval_days == 21
     assert entry.runtime_data.ai_entity == "ai_task.ollama"
     assert entry.runtime_data.ai_auto is False
+    assert entry.runtime_data.standby_current_a == 0.35
 
 
 async def test_reconfigure_changes_size(hass: HomeAssistant) -> None:

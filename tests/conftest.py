@@ -45,7 +45,11 @@ def set_cells(hass: HomeAssistant, prefix: str, volts: list[float], current: flo
 
 
 def make_entry(
-    prefix: str = "akku1", cells: int = 16, capacity: float = 105.0, balancer: str | None = None
+    prefix: str = "akku1",
+    cells: int = 16,
+    capacity: float = 105.0,
+    balancer: str | None = None,
+    **extra: object,
 ) -> MockConfigEntry:
     """Config Entry für einen Testakku beliebiger Größe."""
     return MockConfigEntry(
@@ -59,6 +63,7 @@ def make_entry(
             CONF_CELL_ENTITIES: cell_ids(prefix, cells),
             CONF_CURRENT_ENTITY: f"sensor.{prefix}_current",
             **({"balancer_entity": balancer} if balancer else {}),
+            **extra,
         },
         options={
             CONF_UPPER_KNEE_V: 3.40,

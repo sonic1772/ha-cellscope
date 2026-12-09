@@ -79,7 +79,9 @@
           "min_load_step_c": "Mindest-Laststufe",
           "invert_current": "Stromrichtung umkehren",
           "analysis_window": "Auswertungsfenster",
-          "deviation_threshold_mv": "Schwelle Zellabweichung"
+          "deviation_threshold_mv": "Schwelle Zellabweichung",
+          "test_season_start_month": "Kapazitätstest ab Monat",
+          "test_season_end_month": "Kapazitätstest bis Monat"
         },
         "data_description": {
           "upper_knee_v": "Zellspannung, ab der ein Ladeereignis aufgezeichnet wird.",
@@ -88,7 +90,9 @@
           "min_load_step_c": "Laststufe für die Innenwiderstandsmessung, relativ zur Kapazität. 0,15 C sind bei 100 Ah 15 A.",
           "invert_current": "Aktivieren, wenn der Strom beim Laden negativ ist.",
           "analysis_window": "So viele Lade- und Entladeereignisse werden je Rand gemittelt.",
-          "deviation_threshold_mv": "Ab dieser mittleren Abweichung gilt eine Zelle als „beobachten“, ab dem Doppelten als „auffällig“."
+          "deviation_threshold_mv": "Ab dieser mittleren Abweichung gilt eine Zelle als „beobachten“, ab dem Doppelten als „auffällig“.",
+          "test_season_start_month": "Erster Monat, in dem ein Kapazitätstest erlaubt ist (1 bis 12).",
+          "test_season_end_month": "Letzter erlaubter Monat. Liegt er vor dem ersten Monat, gilt der Zeitraum über den Jahreswechsel."
         }
       }
     },
@@ -212,11 +216,56 @@
       },
       "cell_self_discharge": {
         "name": "Zelle {cell} Selbstentladung"
+      },
+      "soh": {
+        "name": "SoH"
+      },
+      "measured_capacity": {
+        "name": "Gemessene Kapazität"
+      },
+      "soh_80_forecast": {
+        "name": "Prognose 80 % SoH"
+      },
+      "soc_error": {
+        "name": "SoC-Fehler bei Vollmeldung"
+      },
+      "charged_ah": {
+        "name": "Geladene Ah"
+      },
+      "discharged_ah": {
+        "name": "Entladene Ah"
+      },
+      "equivalent_full_cycles": {
+        "name": "Äquivalente Vollzyklen"
+      },
+      "high_soc_time": {
+        "name": "Zeit bei hohem Ladestand"
+      },
+      "cold_charge_time": {
+        "name": "Laden bei Kälte"
+      },
+      "capacity_test": {
+        "name": "Kapazitätstest",
+        "state": {
+          "idle": "Nicht aktiv",
+          "armed": "Vorgemerkt"
+        }
       }
     },
     "binary_sensor": {
       "cell_problem": {
         "name": "Zellproblem"
+      },
+      "capacity_test_possible": {
+        "name": "Kapazitätstest möglich"
+      }
+    },
+    "button": {
+      "start_capacity_test": {
+        "name": "Kapazitätstest starten"
+      },
+      "cancel_capacity_test": {
+        "name": "Kapazitätstest abbrechen"
       }
     }
   },
@@ -224,6 +273,11 @@
     "conspicuous_cell": {
       "title": "Auffällige Zelle in {name}",
       "description": "CellScope stuft Zelle {cells} von {name} als auffällig ein. Prüfe die Sensoren „Ursache“ der Zellen: Bei „Ungleichgewicht“ hilft meist eine längere Vollladung mit Balancing, bei „Kapazität schwach“ verliert die Zelle Kapazität. Der Eintrag verschwindet von selbst, sobald keine Zelle mehr auffällig ist."
+    }
+  },
+  "exceptions": {
+    "capacity_test_not_possible": {
+      "message": "Ein Kapazitätstest ist gerade nicht sinnvoll. Nicht erfüllt: {reasons} (season = außerhalb der Jahreszeit, temperature = Akku unter 15 °C, not_full = keine Vollladung in den letzten 24 Stunden)."
     }
   }
 }

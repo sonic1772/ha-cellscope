@@ -21,6 +21,10 @@ CellScope steuert nichts. Es beobachtet nur und speichert Messereignisse dauerha
 - Innenwiderstand pro Zelle und für den ganzen Akku, gemessen an Laststufen ab der Mindest-Laststufe (Vorgabe 0,15 C, bei 105 Ah also gut 15 A). Ausgegeben wird der Median der letzten 10 Messungen.
 - Selbstentladung pro Zelle: Drift gegenüber dem Zellmittel in mV pro Tag, gemessen in Ruhephasen ab 6 Stunden.
 - Balancing-Bedarf aus der Zellabweichung der letzten Vollladung. Mit einer Balancer-Entität zusätzlich Balancing-Zeit, Anzahl der Phasen und die Wirkung der letzten Phase in mV.
+- Kapazität und SoH: CellScope zählt die Ah vom Ende einer Vollladung bis zum unteren Knie und rechnet daraus die gemessene Kapazität und den SoH in % der Nennkapazität (Median der letzten 3 Messungen). Liegen mindestens zwei Messungen über 30 Tage auseinander und fällt der SoH, gibt es eine Prognose, wann 80 % erreicht sind.
+- SoC-Fehler: Sprung des BMS-Ladestands bei der Vollmeldung, also wie weit die Ah-Zählung des BMS danebenlag (nur mit Ladestand-Entität).
+- Belastung: geladene und entladene Ah, äquivalente Vollzyklen, Zeit über 90 % Ladestand und Laden unter 5 °C (je nach vorhandenen Entitäten).
+- Begleiteter Kapazitätstest, siehe unten.
 - Diagnosedaten zum Herunterladen.
 
 ## Installation
@@ -54,6 +58,7 @@ Für einen weiteren Akku die Integration einfach noch einmal hinzufügen. Akkugr
 | Ruhestrom-Grenze | 0,5 A | Ströme darunter gelten als Ruhe |
 | Mindest-Laststufe | 0,15 C | für die spätere Innenwiderstandsmessung |
 | Stromrichtung umkehren | aus | falls dein BMS beim Laden negativen Strom meldet |
+| Kapazitätstest ab/bis Monat | 4 bis 9 | erlaubte Monate für den Kapazitätstest, auch über den Jahreswechsel möglich (z. B. 10 bis 3) |
 | Auswertungsfenster | 5 Ereignisse | so viele Ereignisse je Rand fließen ins Zellranking |
 | Schwelle Zellabweichung | 15 mV | ab hier „beobachten“, ab dem Doppelten „auffällig“ |
 
@@ -66,8 +71,23 @@ Für einen weiteren Akku die Integration einfach noch einmal hinzufügen. Akkugr
 | Akku | Auffälligste Zelle, Zellproblem (binär) | aus dem Zellranking |
 | Akku | Innenwiderstand Akku, Balancing-Bedarf | aus Laststufen bzw. der letzten Vollladung |
 | Akku | Balancing-Zeit, Balancing-Phasen, Balancing-Wirkung | nur mit Balancer-Entität |
+| Akku | SoH, gemessene Kapazität, Prognose 80 % SoH, äquivalente Vollzyklen | aus Kapazitätsmessungen |
+| Akku | SoC-Fehler bei Vollmeldung, Zeit bei hohem Ladestand | nur mit Ladestand-Entität |
+| Akku | Laden bei Kälte | nur mit Temperatur-Entitäten |
+| Akku | Kapazitätstest (Status), Kapazitätstest möglich (binär), Knöpfe Starten/Abbrechen | begleiteter Test |
 | Zelle | Abweichung vom Mittel, Status, Ursache, Innenwiderstand, Selbstentladung | pro Zelle |
 | Zelle | Rang oben/unten, Vorsprung oben, Abstand unten | standardmäßig deaktiviert |
+
+## Begleiteter Kapazitätstest
+
+CellScope steuert nichts am Wechselrichter. Der Test läuft so:
+
+1. Der Binärsensor „Kapazitätstest möglich“ ist an, wenn alle Bedingungen erfüllt sind: erlaubter Monat (Vorgabe April bis September), Akku mindestens 15 °C (nur geprüft, wenn Temperaturfühler zugeordnet sind) und eine Vollladung in den letzten 24 Stunden. Das Attribut `blocked_by` nennt, was fehlt.
+2. Du drückst „Kapazitätstest starten“. Sind die Bedingungen nicht erfüllt, lehnt CellScope ab und sagt warum.
+3. Dein eigenes Skript oder deine Automation entlädt den Akku gleichmäßig bis zum unteren Knie.
+4. CellScope wertet die Strecke aus, speichert das Ergebnis als Test und löst `cellscope_capacity_measured` aus. Ein vorgemerkter Test verfällt nach 36 Stunden.
+
+Im Sommer ist der Akku warm und wird von der PV am selben oder nächsten Tag wieder voll geladen. Deshalb ist der Test standardmäßig auf diese Monate begrenzt.
 
 ## Beispiel: Zusammenfassung nach der Vollladung
 
@@ -104,6 +124,8 @@ CellScope fragt keine Geräte ab. Es reagiert auf Zustandsänderungen der gewäh
 - Zellspannungen und Strom kommen oft nicht exakt gleichzeitig an. Die Innenwiderstandsmessung mittelt deshalb je 60 Sekunden vor und nach einer Laststufe und lässt 45 Sekunden Einschwingzeit aus. Sie braucht Laststufen, bei denen der Strom davor und danach ruhig bleibt, z. B. wenn der Wechselrichter zu- oder abschaltet.
 - Der gemessene Innenwiderstand enthält Verbinder und Polarisation. Er taugt für den Vergleich der Zellen und den Trend, nicht als Datenblattwert.
 - Die Selbstentladung zeigt sich im flachen Bereich der LiFePO4-Kennlinie kaum in der Spannung. Am aussagekräftigsten sind Ruhephasen bei hohem Ladestand.
+- Das untere Knie (Vorgabe 3,10 V) liegt nicht exakt bei 0 %. Die gemessene Kapazität liegt deshalb etwas unter der wahren. Für den Trend zählt, dass die Schwellen gleich bleiben.
+- Die Ah-Zählung summiert den Fehler des Stromsensors. Strecken über 7 Tage werden verworfen, Lücken über 5 Minuten nicht mitgezählt.
 - Im flachen Bereich der LiFePO4-Kennlinie sagen Zellspannungen wenig über den Zustand aus. Deshalb wertet CellScope vor allem die Knie aus.
 
 ## Entfernen
@@ -112,7 +134,7 @@ Einstellungen → Geräte & Dienste → CellScope → Eintrag löschen. Der gesp
 
 ## Geplant
 
-SoH und Prognose, eigene Seitenleisten-Seite, optionale KI-Diagnose über `ai_task`.
+Eigene Seitenleisten-Seite, optionale KI-Diagnose über `ai_task`.
 
 ## Lizenz
 

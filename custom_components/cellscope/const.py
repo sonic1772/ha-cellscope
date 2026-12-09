@@ -30,6 +30,8 @@ CONF_MIN_LOAD_STEP_C: Final = "min_load_step_c"
 CONF_INVERT_CURRENT: Final = "invert_current"
 CONF_ANALYSIS_WINDOW: Final = "analysis_window"
 CONF_DEVIATION_THRESHOLD_MV: Final = "deviation_threshold_mv"
+CONF_TEST_SEASON_START: Final = "test_season_start_month"
+CONF_TEST_SEASON_END: Final = "test_season_end_month"
 
 MIN_CELLS: Final = 4
 MAX_CELLS: Final = 32
@@ -83,6 +85,14 @@ DEFAULT_ANALYSIS_WINDOW: Final = 5
 # Ab dieser mittleren Abweichung vom Zellmittel gilt eine Zelle als "beobachten",
 # ab dem Doppelten als "auffällig"
 DEFAULT_DEVIATION_THRESHOLD_MV: Final = 15.0
+
+# Begleiteter Kapazitätstest: Vorgabe April bis September, Akku mindestens 15 °C
+DEFAULT_TEST_SEASON_START: Final = 4
+DEFAULT_TEST_SEASON_END: Final = 9
+CAPACITY_TEST_MIN_TEMP_C: Final = 15.0
+# Ein gestarteter Test verfällt, wenn das untere Knie nicht erreicht wird
+CAPACITY_TEST_ARM_HOURS: Final = 36
+EVENT_CAPACITY_MEASURED: Final = f"{DOMAIN}_capacity_measured"
 
 # Wird nach jedem gespeicherten Ereignis auf den Event-Bus gelegt,
 # z. B. für eine Push-Zusammenfassung nach der Vollladung

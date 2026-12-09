@@ -48,6 +48,15 @@ async def async_get_config_entry_diagnostics(
             "balancing_need": data.balancing_need,
             "balancing": data.balancing.as_dict() if data.balancing else None,
         },
+        "capacity": {
+            "rated_ah": data.rated_ah,
+            "soh_percent": data.capacity.soh_percent() if data.capacity else None,
+            "tracker": data.capacity.as_dict() if data.capacity else None,
+            "soc_error_pct": data.soc_error_pct,
+            "soh_forecast": data.soh_forecast.isoformat() if data.soh_forecast else None,
+            "test_armed": data.test_armed,
+            "test_blocked_by": data.test_conditions.reasons if data.test_conditions else None,
+        },
         # Ohne Messreihen, damit die Datei klein bleibt
         "last_events": [
             {k: v for k, v in event.items() if k != "samples"} for event in data.events[-10:]

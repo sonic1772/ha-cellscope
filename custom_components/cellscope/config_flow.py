@@ -37,11 +37,15 @@ from .const import (
     CONF_REST_CURRENT_A,
     CONF_SOC_ENTITY,
     CONF_TEMPERATURE_ENTITIES,
+    CONF_TEST_SEASON_END,
+    CONF_TEST_SEASON_START,
     CONF_UPPER_KNEE_V,
     DEFAULT_ANALYSIS_WINDOW,
     DEFAULT_DEVIATION_THRESHOLD_MV,
     DEFAULT_MIN_LOAD_STEP_C,
     DEFAULT_REST_CURRENT_A,
+    DEFAULT_TEST_SEASON_END,
+    DEFAULT_TEST_SEASON_START,
     DOMAIN,
     MAX_CAPACITY_AH,
     MAX_CELLS,
@@ -113,6 +117,12 @@ def _entity_fields(defaults: dict[str, Any]) -> dict[vol.Marker, Any]:
             selector.EntitySelectorConfig(domain=["binary_sensor", "switch", "sensor"])
         ),
     }
+
+
+def _month_selector() -> selector.NumberSelector:
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(min=1, max=12, step=1, mode=selector.NumberSelectorMode.BOX)
+    )
 
 
 class CellScopeConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -188,6 +198,8 @@ class CellScopeConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_INVERT_CURRENT: False,
                         CONF_ANALYSIS_WINDOW: DEFAULT_ANALYSIS_WINDOW,
                         CONF_DEVIATION_THRESHOLD_MV: DEFAULT_DEVIATION_THRESHOLD_MV,
+                        CONF_TEST_SEASON_START: DEFAULT_TEST_SEASON_START,
+                        CONF_TEST_SEASON_END: DEFAULT_TEST_SEASON_END,
                     },
                 )
 
@@ -240,7 +252,8 @@ class CellScopeOptionsFlow(OptionsFlowWithReload):
             if user_input[CONF_LOWER_KNEE_V] >= user_input[CONF_UPPER_KNEE_V]:
                 errors["base"] = "knee_order"
             else:
-                user_input[CONF_ANALYSIS_WINDOW] = int(user_input[CONF_ANALYSIS_WINDOW])
+                for key in (CONF_ANALYSIS_WINDOW, CONF_TEST_SEASON_START, CONF_TEST_SEASON_END):
+                    user_input[key] = int(user_input[key])
                 return self.async_create_entry(data=user_input)
 
         def volt(key: str) -> tuple[vol.Required, selector.NumberSelector]:
@@ -284,6 +297,8 @@ class CellScopeOptionsFlow(OptionsFlowWithReload):
                         min=1, max=50, step=1, mode=selector.NumberSelectorMode.BOX
                     )
                 ),
+                vol.Required(CONF_TEST_SEASON_START): _month_selector(),
+                vol.Required(CONF_TEST_SEASON_END): _month_selector(),
                 vol.Required(CONF_DEVIATION_THRESHOLD_MV): selector.NumberSelector(
                     selector.NumberSelectorConfig(
                         min=1,
@@ -303,6 +318,8 @@ class CellScopeOptionsFlow(OptionsFlowWithReload):
                 or {
                     CONF_ANALYSIS_WINDOW: DEFAULT_ANALYSIS_WINDOW,
                     CONF_DEVIATION_THRESHOLD_MV: DEFAULT_DEVIATION_THRESHOLD_MV,
+                    CONF_TEST_SEASON_START: DEFAULT_TEST_SEASON_START,
+                    CONF_TEST_SEASON_END: DEFAULT_TEST_SEASON_END,
                     **self.config_entry.options,
                 },
             ),

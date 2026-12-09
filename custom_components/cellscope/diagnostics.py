@@ -22,6 +22,8 @@ async def async_get_config_entry_diagnostics(
             "current_a": data.current_a,
             "detector_state": data.detector_state.value,
             "event_count": len(data.events),
+            "filtered_spikes": entry.runtime_data.spike_filter.filtered_count,
+            "last_filtered_spike": entry.runtime_data.spike_filter.last_filtered,
         },
         "analysis": {
             "upper_events_used": data.analysis.upper_events_used,

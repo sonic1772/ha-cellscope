@@ -241,6 +241,8 @@ CellScope fragt keine Geräte ab. Es reagiert auf Zustandsänderungen der gewäh
 | Strom hat das falsche Vorzeichen | Option „Stromrichtung umkehren“ einschalten. Laden muss positiv sein. |
 | Seite fehlt in der Seitenleiste | Nach dem Update Home Assistant neu starten und den Browser neu laden. Die Seite erscheint erst, wenn mindestens ein Akku eingerichtet ist. |
 | KI-Diagnose meldet „nicht geladen“ | Es ist keine KI-Integration eingerichtet oder ihre AI-Task-Entität fehlt, siehe „KI-Diagnose“. |
+| Ein Zellwert im BMS bricht kurz ein, CellScope zeigt ihn nicht | Gewollt. Einzelne Ausreißer einer Zelle, die sich nicht 90 s lang bestätigen, werden verworfen. Anzahl und letzter Ausreißer stehen in den Diagnosedaten. |
+| Kapazität oder SoH wirken zu hoch, Strom zeigt in Ruhe genau 0 A | Viele BMS (z. B. Daly) haben eine Totzone und melden kleine Ströme als 0 A. Der Ruheverbrauch fehlt dann in der Ah-Zählung. Abhilfe ist ein Shunt (z. B. Victron SmartShunt) als Stromquelle. |
 | Anomalie-Erkennung lernt sehr lange | Sie braucht 11 Vollladungen über das obere Knie. |
 
 Für weitere Hilfe die Diagnosedaten herunterladen (Gerät → Diagnose herunterladen) und mit dem Protokoll in einem [Issue](https://github.com/sonic1772/ha-cellscope/issues) anhängen. Für ausführliche Protokolle in `configuration.yaml`:

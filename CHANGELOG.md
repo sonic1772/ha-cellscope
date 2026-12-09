@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+
+- Einzelne unplausible Zellspannungen werden herausgefiltert: Springt eine Zelle um mehr als 0,15 V, während der Median aller Zellen ruhig bleibt, wird der letzte Wert weiterverwendet, bis sich der Sprung 90 s lang bestätigt. Laststufen und langsame Abfälle am unteren Knie sind nicht betroffen.
+- Diagnosedaten zeigen die Zahl der gefilterten Ausreißer und den letzten davon.
+- Strom ohne Totzone empfohlen (README, Fehlerbehebung).
+
 ## 0.7.0 – erster Release (Vorabversion)
 
 CellScope analysiert Zellen und Alterung beliebiger Akkus aus vorhandenen BMS-Sensoren. Es steuert nichts.

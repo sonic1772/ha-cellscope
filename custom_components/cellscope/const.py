@@ -32,6 +32,7 @@ CONF_ANALYSIS_WINDOW: Final = "analysis_window"
 CONF_DEVIATION_THRESHOLD_MV: Final = "deviation_threshold_mv"
 CONF_TEST_SEASON_START: Final = "test_season_start_month"
 CONF_TEST_SEASON_END: Final = "test_season_end_month"
+CONF_FULL_CHARGE_INTERVAL_DAYS: Final = "full_charge_interval_days"
 
 MIN_CELLS: Final = 4
 MAX_CELLS: Final = 32
@@ -92,6 +93,15 @@ DEFAULT_TEST_SEASON_END: Final = 9
 CAPACITY_TEST_MIN_TEMP_C: Final = 15.0
 # Ein gestarteter Test verfällt, wenn das untere Knie nicht erreicht wird
 CAPACITY_TEST_ARM_HOURS: Final = 36
+# Empfehlung "Vollladung sinnvoll": spätestens nach so vielen Tagen
+DEFAULT_FULL_CHARGE_INTERVAL_DAYS: Final = 14
+
+# Seitenleisten-Seite
+PANEL_URL_PATH: Final = DOMAIN
+PANEL_COMPONENT: Final = "cellscope-panel"
+PANEL_ICON: Final = "mdi:battery-heart-variant"
+STATIC_URL: Final = f"/{DOMAIN}_static"
+
 EVENT_CAPACITY_MEASURED: Final = f"{DOMAIN}_capacity_measured"
 
 # Wird nach jedem gespeicherten Ereignis auf den Event-Bus gelegt,

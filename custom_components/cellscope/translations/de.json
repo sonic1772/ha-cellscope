@@ -81,7 +81,8 @@
           "analysis_window": "Auswertungsfenster",
           "deviation_threshold_mv": "Schwelle Zellabweichung",
           "test_season_start_month": "Kapazitätstest ab Monat",
-          "test_season_end_month": "Kapazitätstest bis Monat"
+          "test_season_end_month": "Kapazitätstest bis Monat",
+          "full_charge_interval_days": "Intervall für Vollladung"
         },
         "data_description": {
           "upper_knee_v": "Zellspannung, ab der ein Ladeereignis aufgezeichnet wird.",
@@ -92,7 +93,8 @@
           "analysis_window": "So viele Lade- und Entladeereignisse werden je Rand gemittelt.",
           "deviation_threshold_mv": "Ab dieser mittleren Abweichung gilt eine Zelle als „beobachten“, ab dem Doppelten als „auffällig“.",
           "test_season_start_month": "Erster Monat, in dem ein Kapazitätstest erlaubt ist (1 bis 12).",
-          "test_season_end_month": "Letzter erlaubter Monat. Liegt er vor dem ersten Monat, gilt der Zeitraum über den Jahreswechsel."
+          "test_season_end_month": "Letzter erlaubter Monat. Liegt er vor dem ersten Monat, gilt der Zeitraum über den Jahreswechsel.",
+          "full_charge_interval_days": "Nach so vielen Tagen ohne Vollladung schaltet „Vollladung sinnvoll“ ein."
         }
       }
     },
@@ -258,6 +260,32 @@
       },
       "capacity_test_possible": {
         "name": "Kapazitätstest möglich"
+      },
+      "full_charge_recommended": {
+        "name": "Vollladung sinnvoll",
+        "state_attributes": {
+          "reasons": {
+            "name": "Gründe",
+            "state": {
+              "never_full": "Noch keine Vollladung aufgezeichnet",
+              "balancing": "Balancing nötig",
+              "interval": "Intervall erreicht",
+              "soc_drift": "Ladestandsanzeige verschoben"
+            }
+          },
+          "blocked_by": {
+            "name": "Gesperrt durch",
+            "state": {
+              "temperature": "Zu kalt"
+            }
+          },
+          "days_since_full": {
+            "name": "Tage seit Vollladung"
+          },
+          "due": {
+            "name": "Fällig"
+          }
+        }
       }
     },
     "button": {

@@ -35,6 +35,7 @@ from .const import (
     CONF_CELL_ENTITIES,
     CONF_CURRENT_ENTITY,
     CONF_DEVIATION_THRESHOLD_MV,
+    CONF_FULL_CHARGE_INTERVAL_DAYS,
     CONF_INVERT_CURRENT,
     CONF_LOWER_KNEE_V,
     CONF_MIN_LOAD_STEP_C,
@@ -46,6 +47,7 @@ from .const import (
     CONF_UPPER_KNEE_V,
     DEFAULT_ANALYSIS_WINDOW,
     DEFAULT_DEVIATION_THRESHOLD_MV,
+    DEFAULT_FULL_CHARGE_INTERVAL_DAYS,
     DEFAULT_MIN_LOAD_STEP_C,
     DEFAULT_TEST_SEASON_END,
     DEFAULT_TEST_SEASON_START,
@@ -62,7 +64,14 @@ from .const import (
     EventType,
 )
 from .detector import DetectorConfig, KneeDetector, Sample
-from .measurements import BalancingStats, ResistanceDetector, RestTracker, median_per_cell
+from .measurements import (
+    BalancingStats,
+    ResistanceDetector,
+    RestTracker,
+    median_per_cell,
+    trend_per_cell,
+)
+from .recommendation import FullChargeRecommendation, recommend_full_charge
 
 type CellScopeConfigEntry = ConfigEntry[CellScopeCoordinator]
 
@@ -92,6 +101,8 @@ class AkkuSnapshot:
     soc_error_pct: float | None = None
     test_conditions: TestConditions | None = None
     test_armed: bool = False
+    full_charge: FullChargeRecommendation | None = None
+    resistance_trend: list[str | None] = field(default_factory=list)
 
     @property
     def pack_resistance_mohm(self) -> float | None:
@@ -230,6 +241,9 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
         self.test_armed_until: datetime | None = None
         self._soc_readings: list[float] = []
         self._last_routine_save: datetime | None = None
+        self.full_charge_interval_days = int(
+            options.get(CONF_FULL_CHARGE_INTERVAL_DAYS, DEFAULT_FULL_CHARGE_INTERVAL_DAYS)
+        )
 
     async def _async_setup(self) -> None:
         """Lädt gespeicherte Ereignisse und abonniert die Quell-Entitäten."""
@@ -305,6 +319,8 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
             self.detector.state = DetectorState.NO_DATA
 
         balancer_active = self._read_balancer()
+        balancing_need = self._balancing_need()
+        soc_error = self._last_soc_error()
         snapshot = AkkuSnapshot(
             cells_v=cells,
             current_a=current,
@@ -322,13 +338,22 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
             rest_phase_count=len(self._rest_phases),
             balancer_active=balancer_active,
             balancing=self.balancing if self.balancer_entity else None,
-            balancing_need=self._balancing_need(),
+            balancing_need=balancing_need,
             capacity=self.capacity,
             rated_ah=self.rated_ah,
             soh_forecast=forecast_soh_date(self.capacity.measurements),
-            soc_error_pct=self._last_soc_error(),
+            soc_error_pct=soc_error,
             test_conditions=self.test_conditions(min_temp),
             test_armed=self.test_armed_until is not None,
+            full_charge=recommend_full_charge(
+                now,
+                self._last_full(),
+                self.full_charge_interval_days,
+                balancing_need,
+                soc_error,
+                min_temp,
+            ),
+            resistance_trend=trend_per_cell(self._resistance, "r_mohm", self.cell_count, now),
         )
         # Laufende Zähler (Ah, Zeiten) höchstens alle 5 Minuten schreiben,
         # um die Speicherkarte zu schonen; Ereignisse werden sofort gespeichert
@@ -338,6 +363,16 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
         if self.balancer_entity:
             self.balancing.update(now, balancer_active, snapshot.spread_mv)
         return snapshot
+
+    @property
+    def events(self) -> list[dict[str, Any]]:
+        """Gespeicherte Lade- und Entladeereignisse, älteste zuerst."""
+        return self._events
+
+    @property
+    def resistance_records(self) -> list[dict[str, Any]]:
+        """Gespeicherte Innenwiderstandsmessungen, älteste zuerst."""
+        return self._resistance
 
     def _min_temperature(self) -> float | None:
         temps = [_read_number(self.hass.states.get(e)) for e in self.temperature_entities]

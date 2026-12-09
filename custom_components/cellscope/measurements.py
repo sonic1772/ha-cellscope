@@ -27,6 +27,9 @@ IR_SETTLE_SECONDS = 45
 IR_POST_SECONDS = 60
 IR_MIN_SAMPLES = 2
 IR_MAX_PLAUSIBLE_MOHM = 50.0
+# Trend des Innenwiderstands: letzte 30 Tage gegen die Zeit davor, ab 5 % Änderung
+TREND_DAYS = 30
+TREND_MIN_CHANGE = 0.05
 # Selbstentladung
 REST_MIN_HOURS = 6.0
 REST_SETTLE_MINUTES = 15
@@ -200,4 +203,43 @@ def median_per_cell(
     for i in range(cell_count):
         values = [v[i] for v in usable if v[i] is not None]
         result.append(round(median(values), 3) if values else None)
+    return result
+
+
+def trend_per_cell(
+    records: Sequence[dict[str, Any]],
+    key: str,
+    cell_count: int,
+    now: datetime,
+    days: int = TREND_DAYS,
+    min_change: float = TREND_MIN_CHANGE,
+) -> list[str | None]:
+    """Trend je Zelle: Median der letzten `days` Tage gegen den Median davor.
+
+    Ergebnis je Zelle ``up``, ``down``, ``flat`` oder None, wenn eine der
+    beiden Zeitspannen keine Messung hat. `min_change` ist die relative
+    Änderung, ab der ein Trend zählt.
+    """
+    split = now - timedelta(days=days)
+    recent: list[list[float | None]] = []
+    older: list[list[float | None]] = []
+    for record in records:
+        values = record.get(key, [])
+        if len(values) != cell_count or "time" not in record:
+            continue
+        (recent if datetime.fromisoformat(record["time"]) >= split else older).append(values)
+    result: list[str | None] = []
+    for i in range(cell_count):
+        new = [v[i] for v in recent if v[i] is not None]
+        old = [v[i] for v in older if v[i] is not None]
+        if not new or not old or median(old) == 0:
+            result.append(None)
+            continue
+        change = (median(new) - median(old)) / abs(median(old))
+        if change >= min_change:
+            result.append("up")
+        elif change <= -min_change:
+            result.append("down")
+        else:
+            result.append("flat")
     return result

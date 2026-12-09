@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .coordinator import CellScopeConfigEntry, CellScopeCoordinator
 from .entity import CellScopeEntity
@@ -21,8 +24,13 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Legt den Problem-Sensor eines Akkus an."""
+    coordinator = entry.runtime_data
     async_add_entities(
-        [CellProblemSensor(entry.runtime_data), CapacityTestPossibleSensor(entry.runtime_data)]
+        [
+            CellProblemSensor(coordinator),
+            CapacityTestPossibleSensor(coordinator),
+            FullChargeRecommendedSensor(coordinator),
+        ]
     )
 
 
@@ -67,3 +75,35 @@ class CapacityTestPossibleSensor(CellScopeEntity, BinarySensorEntity):
         """Nicht erfüllte Bedingungen: season, temperature, not_full."""
         conditions = self.coordinator.data.test_conditions
         return {"blocked_by": conditions.reasons if conditions else []}
+
+
+class FullChargeRecommendedSensor(CellScopeEntity, BinarySensorEntity):
+    """An, wenn die nächste Vollladung für Messung und Balancing nützt.
+
+    Eine eigene Automation kann darauf reagieren; CellScope selbst lädt nicht.
+    """
+
+    _attr_translation_key = "full_charge_recommended"
+
+    def __init__(self, coordinator: CellScopeCoordinator) -> None:
+        """Initialisiert den Sensor."""
+        super().__init__(coordinator, "full_charge_recommended")
+
+    @property
+    def is_on(self) -> bool | None:
+        """True, wenn mindestens ein Grund vorliegt und nichts dagegen spricht."""
+        recommendation = self.coordinator.data.full_charge
+        return recommendation.recommended if recommendation else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Gründe, Sperren, Tage seit der letzten Vollladung und Fälligkeit."""
+        recommendation = self.coordinator.data.full_charge
+        if recommendation is None:
+            return {}
+        return {
+            "reasons": recommendation.reasons,
+            "blocked_by": recommendation.blocked_by,
+            "days_since_full": recommendation.days_since_full(dt_util.utcnow()),
+            "due": recommendation.due.isoformat() if recommendation.due else None,
+        }

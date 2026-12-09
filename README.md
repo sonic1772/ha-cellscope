@@ -25,6 +25,8 @@ CellScope steuert nichts. Es beobachtet nur und speichert Messereignisse dauerha
 - SoC-Fehler: Sprung des BMS-Ladestands bei der Vollmeldung, also wie weit die Ah-Zählung des BMS danebenlag (nur mit Ladestand-Entität).
 - Belastung: geladene und entladene Ah, äquivalente Vollzyklen, Zeit über 90 % Ladestand und Laden unter 5 °C (je nach vorhandenen Entitäten).
 - Begleiteter Kapazitätstest, siehe unten.
+- Empfehlung „Vollladung sinnvoll“ als Binärsensor mit Begründung, siehe unten.
+- Eigene Seite „CellScope“ in der Seitenleiste, siehe unten.
 - Diagnosedaten zum Herunterladen.
 
 ## Installation
@@ -61,6 +63,7 @@ Für einen weiteren Akku die Integration einfach noch einmal hinzufügen. Akkugr
 | Kapazitätstest ab/bis Monat | 4 bis 9 | erlaubte Monate für den Kapazitätstest, auch über den Jahreswechsel möglich (z. B. 10 bis 3) |
 | Auswertungsfenster | 5 Ereignisse | so viele Ereignisse je Rand fließen ins Zellranking |
 | Schwelle Zellabweichung | 15 mV | ab hier „beobachten“, ab dem Doppelten „auffällig“ |
+| Intervall für Vollladung | 14 Tage | danach schaltet „Vollladung sinnvoll“ spätestens ein |
 
 ## Entitäten
 
@@ -74,6 +77,7 @@ Für einen weiteren Akku die Integration einfach noch einmal hinzufügen. Akkugr
 | Akku | SoH, gemessene Kapazität, Prognose 80 % SoH, äquivalente Vollzyklen | aus Kapazitätsmessungen |
 | Akku | SoC-Fehler bei Vollmeldung, Zeit bei hohem Ladestand | nur mit Ladestand-Entität |
 | Akku | Laden bei Kälte | nur mit Temperatur-Entitäten |
+| Akku | Vollladung sinnvoll (binär) | Attribute `reasons`, `blocked_by`, `days_since_full`, `due` |
 | Akku | Kapazitätstest (Status), Kapazitätstest möglich (binär), Knöpfe Starten/Abbrechen | begleiteter Test |
 | Zelle | Abweichung vom Mittel, Status, Ursache, Innenwiderstand, Selbstentladung | pro Zelle |
 | Zelle | Rang oben/unten, Vorsprung oben, Abstand unten | standardmäßig deaktiviert |
@@ -88,6 +92,41 @@ CellScope steuert nichts am Wechselrichter. Der Test läuft so:
 4. CellScope wertet die Strecke aus, speichert das Ergebnis als Test und löst `cellscope_capacity_measured` aus. Ein vorgemerkter Test verfällt nach 36 Stunden.
 
 Im Sommer ist der Akku warm und wird von der PV am selben oder nächsten Tag wieder voll geladen. Deshalb ist der Test standardmäßig auf diese Monate begrenzt.
+
+## Vollladung sinnvoll
+
+Der Binärsensor „Vollladung sinnvoll“ sagt, wann die nächste Vollladung für Messung und Balancing nützt. CellScope lädt selbst nicht; deine Automation kann auf den Sensor reagieren und entscheidet, ob und wann sie lädt.
+
+| Grund (`reasons`) | Wann |
+| --- | --- |
+| `never_full` | es wurde noch keine Vollladung aufgezeichnet |
+| `balancing` | Balancing-Bedarf „empfohlen“ oder „dringend“ (Zellabweichung am oberen Knie mindestens doppelte Schwelle) |
+| `interval` | die letzte Vollladung ist länger her als das Intervall (Vorgabe 14 Tage) |
+| `soc_drift` | die Ladestandsanzeige lag bei der letzten Vollladung mindestens 5 % daneben und das halbe Intervall ist vorbei |
+
+Ist der Akku kälter als 5 °C, bleibt der Sensor aus und `blocked_by` enthält `temperature`. Die Gründe stehen trotzdem im Attribut.
+
+Beispiel-Bedingung für eine bestehende Vollladungs-Automation:
+
+```yaml
+condition:
+  - condition: state
+    entity_id: binary_sensor.garage_akku_1_vollladung_sinnvoll
+    state: "on"
+```
+
+## Seite in der Seitenleiste
+
+Sobald ein Akku eingerichtet ist, erscheint „CellScope“ in der Seitenleiste. Die Seite zeigt alle Akkus mit Auswahl oben und liest nur:
+
+- Kennzahlen: SoH, aktuelle Zellabweichung, Innenwiderstand, Balancing-Bedarf, auffälligste Zelle, Prognose 80 % SoH.
+- Hinweis „Vollladung sinnvoll“ mit Begründung.
+- Zellkarte mit einer Kachel pro Zelle (Spannung, Abweichung, Innenwiderstand, Trend über 30 Tage, Status). Ein Tippen zeigt Details und eine Erklärung der Ursache.
+- Heatmap des Vorsprungs jeder Zelle bei den letzten 10 Vollladungen.
+- Verläufe für Innenwiderstand (Median je Woche), SoH und Zellabweichung am oberen Knie.
+- Ereignisliste mit Vollladungen, tiefen Entladungen, Laststufen und Kapazitätsmessungen.
+
+Die Seite aktualisiert sich alle 30 Sekunden und folgt dem hellen oder dunklen Design von Home Assistant.
 
 ## Beispiel: Zusammenfassung nach der Vollladung
 
@@ -134,7 +173,7 @@ Einstellungen → Geräte & Dienste → CellScope → Eintrag löschen. Der gesp
 
 ## Geplant
 
-Eigene Seitenleisten-Seite, optionale KI-Diagnose über `ai_task`.
+Optionale KI-Diagnose über `ai_task`, lokale Anomalie-Erkennung.
 
 ## Lizenz
 

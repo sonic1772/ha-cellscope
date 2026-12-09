@@ -20,14 +20,17 @@ from homeassistant.const import CONF_NAME
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
+from .autodetect import suggest_entities
 from .const import (
     CHEMISTRY_DEFAULTS,
+    CONF_ANALYSIS_WINDOW,
     CONF_BALANCER_ENTITY,
     CONF_CAPACITY_AH,
     CONF_CELL_COUNT,
     CONF_CELL_ENTITIES,
     CONF_CHEMISTRY,
     CONF_CURRENT_ENTITY,
+    CONF_DEVIATION_THRESHOLD_MV,
     CONF_INVERT_CURRENT,
     CONF_LOWER_KNEE_V,
     CONF_MIN_LOAD_STEP_C,
@@ -35,6 +38,8 @@ from .const import (
     CONF_SOC_ENTITY,
     CONF_TEMPERATURE_ENTITIES,
     CONF_UPPER_KNEE_V,
+    DEFAULT_ANALYSIS_WINDOW,
+    DEFAULT_DEVIATION_THRESHOLD_MV,
     DEFAULT_MIN_LOAD_STEP_C,
     DEFAULT_REST_CURRENT_A,
     DOMAIN,
@@ -181,12 +186,16 @@ class CellScopeConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_REST_CURRENT_A: DEFAULT_REST_CURRENT_A,
                         CONF_MIN_LOAD_STEP_C: DEFAULT_MIN_LOAD_STEP_C,
                         CONF_INVERT_CURRENT: False,
+                        CONF_ANALYSIS_WINDOW: DEFAULT_ANALYSIS_WINDOW,
+                        CONF_DEVIATION_THRESHOLD_MV: DEFAULT_DEVIATION_THRESHOLD_MV,
                     },
                 )
 
         return self.async_show_form(
             step_id="entities",
-            data_schema=vol.Schema(_entity_fields(user_input or {})),
+            data_schema=vol.Schema(
+                _entity_fields(user_input or suggest_entities(self.hass, cell_count))
+            ),
             errors=errors,
             description_placeholders={"cell_count": str(cell_count)},
         )
@@ -231,6 +240,7 @@ class CellScopeOptionsFlow(OptionsFlowWithReload):
             if user_input[CONF_LOWER_KNEE_V] >= user_input[CONF_UPPER_KNEE_V]:
                 errors["base"] = "knee_order"
             else:
+                user_input[CONF_ANALYSIS_WINDOW] = int(user_input[CONF_ANALYSIS_WINDOW])
                 return self.async_create_entry(data=user_input)
 
         def volt(key: str) -> tuple[vol.Required, selector.NumberSelector]:
@@ -269,12 +279,32 @@ class CellScopeOptionsFlow(OptionsFlowWithReload):
                     )
                 ),
                 vol.Required(CONF_INVERT_CURRENT): selector.BooleanSelector(),
+                vol.Required(CONF_ANALYSIS_WINDOW): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=1, max=50, step=1, mode=selector.NumberSelectorMode.BOX
+                    )
+                ),
+                vol.Required(CONF_DEVIATION_THRESHOLD_MV): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=1,
+                        max=500,
+                        step=1,
+                        unit_of_measurement="mV",
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
+                ),
             }
         )
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(
-                schema, user_input or self.config_entry.options
+                schema,
+                user_input
+                or {
+                    CONF_ANALYSIS_WINDOW: DEFAULT_ANALYSIS_WINDOW,
+                    CONF_DEVIATION_THRESHOLD_MV: DEFAULT_DEVIATION_THRESHOLD_MV,
+                    **self.config_entry.options,
+                },
             ),
             errors=errors,
         )

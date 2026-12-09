@@ -53,7 +53,7 @@ rules:
     status: exempt
     comment: Keine Geräteerkennung, die Integration liest nur Entitäten.
   docs-data-update: done
-  docs-examples: todo
+  docs-examples: done
   docs-known-limitations: done
   docs-supported-devices: done
   docs-supported-functions: done
@@ -64,12 +64,12 @@ rules:
     comment: Ein Gerät pro Config Entry.
   entity-category: done
   entity-device-class: done
-  entity-disabled-by-default: todo
+  entity-disabled-by-default: done
   entity-translations: done
   exception-translations: todo
   icon-translations: todo
   reconfiguration-flow: done
-  repair-issues: todo
+  repair-issues: done
   stale-devices:
     status: exempt
     comment: Ein Gerät pro Config Entry, wird mit dem Eintrag entfernt.

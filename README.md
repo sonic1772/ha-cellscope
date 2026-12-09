@@ -6,13 +6,18 @@ CellScope ist eine Home-Assistant-Integration zur Zell- und Alterungsanalyse von
 
 CellScope steuert nichts. Es beobachtet nur und speichert Messereignisse dauerhaft, unabhängig von der Aufbewahrungszeit des Recorders.
 
-## Funktionen (Stufe 1)
+## Funktionen
 
 - Beliebige Akkugrößen: 4 bis 32 Zellen in Reihe, Kapazität frei einstellbar, Zellchemie LiFePO4, NMC oder LTO.
 - Beliebig viele Akkus: jeder Akku ist ein eigener Eintrag mit eigenem Gerät und eigenem Speicher.
 - Live-Werte: Zellabweichung, mittlere Zellspannung, höchste und niedrigste Zelle, Abweichung jeder Zelle vom Mittel.
 - Ereigniserkennung: Ladungen über das obere Knie und Entladungen unter das untere Knie werden mit dem Verlauf aller Zellen gespeichert, inklusive 10 Minuten Vorlauf.
 - Führende Zelle oben und unten aus dem letzten Ereignis.
+- Zellranking oben und unten über die letzten Ereignisse (Fenster einstellbar).
+- Ursachentrennung pro Zelle: Läuft eine Zelle oben vor **und** fällt unten zuerst ab, hat sie weniger Kapazität. Tut sie nur eins von beiden, ist nur der Ladestand verschoben und Balancing hilft.
+- Status pro Zelle: unauffällig, beobachten, auffällig. Dazu „Auffälligste Zelle“ und ein Problem-Sensor pro Akku.
+- Eintrag unter Reparaturen, solange eine Zelle auffällig ist.
+- Ereignis `cellscope_event_recorded` nach jeder Ladung über das obere Knie und Entladung unter das untere Knie, z. B. für eine Push-Zusammenfassung.
 - Diagnosedaten zum Herunterladen.
 
 ## Installation
@@ -33,6 +38,8 @@ CellScope steuert nichts. Es beobachtet nur und speichert Messereignisse dauerha
 | 2 | Strom | Akkustrom, positiv beim Laden (A oder mA) |
 | 2 | Ladestand, Temperaturen, Balancer | optional |
 
+Im zweiten Schritt schlägt CellScope passende Sensoren vor, wenn es eine vollständige Gruppe von Zellspannungen findet (serialbattery wird bevorzugt, ESPHome, JK, JBD, Seplos und andere funktionieren genauso). Die Auswahl lässt sich jederzeit ändern.
+
 Für einen weiteren Akku die Integration einfach noch einmal hinzufügen. Akkugröße und Zuordnung lassen sich später über „Neu konfigurieren“ ändern.
 
 ### Optionen
@@ -44,6 +51,43 @@ Für einen weiteren Akku die Integration einfach noch einmal hinzufügen. Akkugr
 | Ruhestrom-Grenze | 0,5 A | Ströme darunter gelten als Ruhe |
 | Mindest-Laststufe | 0,15 C | für die spätere Innenwiderstandsmessung |
 | Stromrichtung umkehren | aus | falls dein BMS beim Laden negativen Strom meldet |
+| Auswertungsfenster | 5 Ereignisse | so viele Ereignisse je Rand fließen ins Zellranking |
+| Schwelle Zellabweichung | 15 mV | ab hier „beobachten“, ab dem Doppelten „auffällig“ |
+
+## Entitäten
+
+| Ebene | Entität | Hinweis |
+| --- | --- | --- |
+| Akku | Zellabweichung, mittlere Zellspannung, höchste/niedrigste Zelle | live |
+| Akku | Letztes Lade-/Entladeereignis, führende Zelle oben/unten | aus dem letzten Ereignis |
+| Akku | Auffälligste Zelle, Zellproblem (binär) | aus dem Zellranking |
+| Zelle | Abweichung vom Mittel, Status, Ursache | pro Zelle |
+| Zelle | Rang oben/unten, Vorsprung oben, Abstand unten | standardmäßig deaktiviert |
+
+## Beispiel: Zusammenfassung nach der Vollladung
+
+```yaml
+automation:
+  - alias: "CellScope – Zusammenfassung nach Vollladung"
+    triggers:
+      - trigger: event
+        event_type: cellscope_event_recorded
+        event_data:
+          type: upper_knee
+    actions:
+      - action: notify.notify
+        data:
+          title: "{{ trigger.event.data.name }}: Vollladung ausgewertet"
+          message: >
+            Zelle {{ trigger.event.data.first_cell }} lag vorn,
+            Abweichung {{ trigger.event.data.peak_spread_mv }} mV.
+            {% if trigger.event.data.conspicuous_cells %}
+            Auffällig: Zelle {{ trigger.event.data.conspicuous_cells | join(', ') }}
+            ({{ trigger.event.data.most_conspicuous_cause }}).
+            {% endif %}
+```
+
+Das Ereignis enthält `config_entry_id`, `name`, `type` (`upper_knee` oder `lower_knee`), `start`, `end`, `first_cell`, `ranking` (die ersten drei Zellen), `peak_spread_mv`, `most_conspicuous_cell`, `most_conspicuous_cause` und `conspicuous_cells`.
 
 ## Datenaktualisierung
 
@@ -61,7 +105,7 @@ Einstellungen → Geräte & Dienste → CellScope → Eintrag löschen. Der gesp
 
 ## Geplant
 
-Zellranking mit Ursachentrennung, Innenwiderstand, Balancing-Statistik, Selbstentladung, SoH und Prognose, eigene Seitenleisten-Seite, optionale KI-Diagnose über `ai_task`.
+Innenwiderstand, Balancing-Statistik, Selbstentladung, SoH und Prognose, eigene Seitenleisten-Seite, optionale KI-Diagnose über `ai_task`.
 
 ## Lizenz
 

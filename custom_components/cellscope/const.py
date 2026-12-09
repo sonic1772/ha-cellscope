@@ -28,6 +28,8 @@ CONF_LOWER_KNEE_V: Final = "lower_knee_v"
 CONF_REST_CURRENT_A: Final = "rest_current_a"
 CONF_MIN_LOAD_STEP_C: Final = "min_load_step_c"
 CONF_INVERT_CURRENT: Final = "invert_current"
+CONF_ANALYSIS_WINDOW: Final = "analysis_window"
+CONF_DEVIATION_THRESHOLD_MV: Final = "deviation_threshold_mv"
 
 MIN_CELLS: Final = 4
 MAX_CELLS: Final = 32
@@ -73,6 +75,16 @@ DEFAULT_REST_CURRENT_A: Final = 0.5
 # Mindest-Laststufe für die Innenwiderstandsmessung als C-Rate,
 # damit sie automatisch zur Akkugröße passt (105 Ah * 0,15 C ≈ 15 A)
 DEFAULT_MIN_LOAD_STEP_C: Final = 0.15
+# Zellranking: so viele Ereignisse je Rand werden gemittelt
+DEFAULT_ANALYSIS_WINDOW: Final = 5
+# Ab dieser mittleren Abweichung vom Zellmittel gilt eine Zelle als "beobachten",
+# ab dem Doppelten als "auffällig"
+DEFAULT_DEVIATION_THRESHOLD_MV: Final = 15.0
+
+# Wird nach jedem gespeicherten Ereignis auf den Event-Bus gelegt,
+# z. B. für eine Push-Zusammenfassung nach der Vollladung
+EVENT_RECORDED: Final = f"{DOMAIN}_event_recorded"
+ISSUE_CONSPICUOUS_CELL: Final = "conspicuous_cell"
 
 
 class EventType(StrEnum):

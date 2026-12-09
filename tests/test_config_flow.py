@@ -7,11 +7,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.cellscope.const import (
+    CONF_ANALYSIS_WINDOW,
     CONF_CAPACITY_AH,
     CONF_CELL_COUNT,
     CONF_CELL_ENTITIES,
     CONF_CHEMISTRY,
     CONF_CURRENT_ENTITY,
+    CONF_DEVIATION_THRESHOLD_MV,
     CONF_INVERT_CURRENT,
     CONF_LOWER_KNEE_V,
     CONF_MIN_LOAD_STEP_C,
@@ -123,6 +125,8 @@ async def test_options_flow(hass: HomeAssistant) -> None:
         CONF_REST_CURRENT_A: 1.0,
         CONF_MIN_LOAD_STEP_C: 0.2,
         CONF_INVERT_CURRENT: True,
+        CONF_ANALYSIS_WINDOW: 8.0,
+        CONF_DEVIATION_THRESHOLD_MV: 20,
     }
     result = await hass.config_entries.options.async_configure(result["flow_id"], new)
     assert result["errors"] == {"base": "knee_order"}
@@ -132,6 +136,8 @@ async def test_options_flow(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     assert entry.options[CONF_UPPER_KNEE_V] == 3.45
     assert entry.runtime_data.invert_current is True
+    assert entry.options[CONF_ANALYSIS_WINDOW] == 8
+    assert entry.runtime_data.threshold_mv == 20.0
 
 
 async def test_reconfigure_changes_size(hass: HomeAssistant) -> None:
@@ -158,3 +164,42 @@ async def test_reconfigure_changes_size(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     assert entry.data[CONF_CELL_COUNT] == 8
     assert entry.data[CONF_CAPACITY_AH] == 200.0
+
+
+async def test_entities_prefilled_from_serialbattery(hass: HomeAssistant) -> None:
+    """Der Dialog schlägt serialbattery-Sensoren vor, auch wenn ESPHome-Sensoren existieren."""
+    attrs_v = {"unit_of_measurement": "V", "device_class": "voltage"}
+    for i in range(1, 17):
+        hass.states.async_set(f"sensor.garage_akku_cell_voltage_{i}", "3.3", attrs_v)
+        hass.states.async_set(f"sensor.serialbattery_daly_spannung_zelle_{i}", "3.3", attrs_v)
+    attrs_a = {"unit_of_measurement": "A", "device_class": "current"}
+    hass.states.async_set("sensor.serialbattery_daly_maximal_zulassiger_ladestrom", "40", attrs_a)
+    hass.states.async_set("sensor.serialbattery_daly_dc_bus_stromstarke", "0", attrs_a)
+    hass.states.async_set("sensor.garage_akku_current", "0", attrs_a)
+    hass.states.async_set("sensor.serialbattery_daly_ladestand", "90", {"device_class": "battery"})
+    hass.states.async_set(
+        "sensor.serialbattery_daly_temperatur", "8", {"device_class": "temperature"}
+    )
+
+    result = await _start(hass, "Garage", 16, 105)
+    defaults = {
+        str(key): (key.default() if callable(key.default) else key.description)
+        for key in result["data_schema"].schema
+    }
+    assert defaults[CONF_CELL_ENTITIES][0] == "sensor.serialbattery_daly_spannung_zelle_1"
+    assert defaults[CONF_CELL_ENTITIES][15] == "sensor.serialbattery_daly_spannung_zelle_16"
+    assert defaults[CONF_CURRENT_ENTITY] == "sensor.serialbattery_daly_dc_bus_stromstarke"
+    assert defaults["soc_entity"] == {"suggested_value": "sensor.serialbattery_daly_ladestand"}
+    assert defaults["temperature_entities"] == {
+        "suggested_value": ["sensor.serialbattery_daly_temperatur"]
+    }
+
+
+async def test_no_prefill_when_cell_count_differs(hass: HomeAssistant) -> None:
+    """Passt keine Gruppe zur Zellanzahl, bleibt das Formular leer."""
+    set_cells(hass, "big", [3.3] * 16, 0)
+    result = await _start(hass, "Klein", 8, 50)
+    defaults = {
+        str(key): key.default() for key in result["data_schema"].schema if callable(key.default)
+    }
+    assert defaults.get(CONF_CELL_ENTITIES) == []

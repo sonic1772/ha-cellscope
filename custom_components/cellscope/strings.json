@@ -1,0 +1,147 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up battery",
+        "description": "Each battery is set up on its own. Add the integration again for more batteries.",
+        "data": {
+          "name": "Name",
+          "chemistry": "Cell chemistry",
+          "cell_count": "Cells in series",
+          "capacity_ah": "Rated capacity"
+        },
+        "data_description": {
+          "name": "Name of the battery, e.g. Garage battery 1.",
+          "chemistry": "Sets the default thresholds. Can be changed later in the options.",
+          "cell_count": "Number of cells in series, e.g. 4 (12 V), 8 (24 V) or 16 (48 V).",
+          "capacity_ah": "Rated capacity from the datasheet. Reference for SoH and C-rates."
+        }
+      },
+      "entities": {
+        "title": "Assign entities",
+        "description": "Select {cell_count} cell voltages and the battery current. The integration only reads existing entities, from any BMS.",
+        "data": {
+          "cell_entities": "Cell voltages",
+          "current_entity": "Current",
+          "soc_entity": "State of charge",
+          "temperature_entities": "Temperatures",
+          "balancer_entity": "Balancer"
+        },
+        "data_description": {
+          "cell_entities": "Cell voltages in order, cell 1 to cell {cell_count}.",
+          "current_entity": "Battery current. Positive while charging, otherwise invert it in the options.",
+          "soc_entity": "Optional: state of charge reported by the BMS.",
+          "temperature_entities": "Optional: any number of temperature sensors.",
+          "balancer_entity": "Optional: entity that shows whether the balancer is active."
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure battery",
+        "description": "Change battery size and entity assignment.",
+        "data": {
+          "cell_count": "Cells in series",
+          "capacity_ah": "Rated capacity",
+          "cell_entities": "Cell voltages",
+          "current_entity": "Current",
+          "soc_entity": "State of charge",
+          "temperature_entities": "Temperatures",
+          "balancer_entity": "Balancer"
+        },
+        "data_description": {
+          "cell_count": "Number of cells in series, e.g. 4 (12 V), 8 (24 V) or 16 (48 V).",
+          "capacity_ah": "Rated capacity from the datasheet. Reference for SoH and C-rates.",
+          "cell_entities": "Cell voltages in order, starting with cell 1.",
+          "current_entity": "Battery current. Positive while charging, otherwise invert it in the options.",
+          "soc_entity": "Optional: state of charge reported by the BMS.",
+          "temperature_entities": "Optional: any number of temperature sensors.",
+          "balancer_entity": "Optional: entity that shows whether the balancer is active."
+        }
+      }
+    },
+    "error": {
+      "cell_count_mismatch": "The number of selected cell voltages does not match the cell count.",
+      "duplicate_cells": "A cell voltage was selected more than once.",
+      "entity_not_found": "Entity not found."
+    },
+    "abort": {
+      "already_configured": "This battery is already configured.",
+      "reconfigure_successful": "The battery was reconfigured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Thresholds",
+        "data": {
+          "upper_knee_v": "Upper knee",
+          "lower_knee_v": "Lower knee",
+          "rest_current_a": "Rest current limit",
+          "min_load_step_c": "Minimum load step",
+          "invert_current": "Invert current direction"
+        },
+        "data_description": {
+          "upper_knee_v": "Cell voltage above which a charge event is recorded.",
+          "lower_knee_v": "Cell voltage below which a discharge event is recorded.",
+          "rest_current_a": "Currents below this count as rest.",
+          "min_load_step_c": "Load step for internal resistance measurement, relative to capacity. 0.15 C is 15 A at 100 Ah.",
+          "invert_current": "Enable if the current is negative while charging."
+        }
+      }
+    },
+    "error": {
+      "knee_order": "The lower knee must be below the upper knee."
+    }
+  },
+  "selector": {
+    "chemistry": {
+      "options": {
+        "lifepo4": "LiFePO4",
+        "nmc": "NMC",
+        "lto": "LTO"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "cell_spread": {
+        "name": "Cell spread"
+      },
+      "average_cell_voltage": {
+        "name": "Average cell voltage"
+      },
+      "highest_cell": {
+        "name": "Highest cell"
+      },
+      "lowest_cell": {
+        "name": "Lowest cell"
+      },
+      "detector_state": {
+        "name": "Detection state",
+        "state": {
+          "idle": "Idle",
+          "upper_knee": "Upper knee",
+          "lower_knee": "Lower knee",
+          "no_data": "No data"
+        }
+      },
+      "event_count": {
+        "name": "Stored events"
+      },
+      "last_upper_knee": {
+        "name": "Last charge event"
+      },
+      "last_lower_knee": {
+        "name": "Last discharge event"
+      },
+      "last_upper_knee_first_cell": {
+        "name": "Leading cell at top"
+      },
+      "last_lower_knee_first_cell": {
+        "name": "Leading cell at bottom"
+      },
+      "cell_deviation": {
+        "name": "Cell {cell} deviation"
+      }
+    }
+  }
+}

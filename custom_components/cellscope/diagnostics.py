@@ -39,6 +39,15 @@ async def async_get_config_entry_diagnostics(
                 for c in data.analysis.cells
             ],
         },
+        "measurements": {
+            "resistance_mohm": data.resistance_mohm,
+            "resistance_count": data.resistance_count,
+            "last_resistance": data.last_resistance,
+            "self_discharge_mv_day": data.self_discharge_mv_day,
+            "rest_phase_count": data.rest_phase_count,
+            "balancing_need": data.balancing_need,
+            "balancing": data.balancing.as_dict() if data.balancing else None,
+        },
         # Ohne Messreihen, damit die Datei klein bleibt
         "last_events": [
             {k: v for k, v in event.items() if k != "samples"} for event in data.events[-10:]

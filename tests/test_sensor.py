@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -90,6 +91,8 @@ async def test_live_values_and_event(
     assert hass.states.get("sensor.camper_cell_2_cause").state == "undetermined"
     assert hass.states.get("sensor.camper_cell_1_status").state == "ok"
     assert hass.states.get("sensor.camper_most_conspicuous_cell").state == "2"
+    # 120 mV Abweichung am oberen Knie, Schwelle 15 mV: dringend
+    assert hass.states.get("sensor.camper_balancing_need").state == "urgent"
     problem = hass.states.get("binary_sensor.camper_cell_problem")
     assert problem.state == "on"
     assert problem.attributes["conspicuous_cells"] == [2]
@@ -171,3 +174,54 @@ async def test_remove_deletes_store(hass: HomeAssistant, hass_storage: dict) -> 
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert key not in hass_storage
+
+
+async def test_resistance_balancing_and_persistence(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Laststufe ergibt Innenwiderstand, Balancer-Zeit wird verbucht, beides bleibt gespeichert."""
+    r = [0.4, 0.6, 0.8, 1.0]
+    hass.states.async_set("binary_sensor.bal", "off")
+    set_cells(hass, "ir", [3.3] * 4, 1.0)
+    # 105 Ah * 0,15 C = 15,75 A Mindest-Laststufe
+    entry = make_entry("ir", 4, balancer="binary_sensor.bal")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.ir_cell_1_internal_resistance").state == "unknown"
+    assert hass.states.get("sensor.ir_balancing_need").state == "unknown"
+
+    for sec in range(5, 200, 5):
+        current = 1.0 if sec < 75 else -30.0
+        set_cells(hass, "ir", [3.3 + current * x / 1000 for x in r], current)
+        hass.states.async_set("binary_sensor.bal", "on" if 30 <= sec < 150 else "off")
+        freezer.tick(timedelta(seconds=5))
+        # Direkt auffrischen, damit jeder Schritt genau einen Messpunkt ergibt
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+
+    assert float(hass.states.get("sensor.ir_cell_1_internal_resistance").state) == pytest.approx(
+        0.4, abs=0.02
+    )
+    assert float(hass.states.get("sensor.ir_cell_4_internal_resistance").state) == pytest.approx(
+        1.0, abs=0.02
+    )
+    assert float(hass.states.get("sensor.ir_pack_internal_resistance").state) == pytest.approx(
+        2.8, abs=0.05
+    )
+    assert hass.states.get("sensor.ir_internal_resistance_measurements").state == "1"
+    assert hass.states.get("sensor.ir_balancing_phases").state == "1"
+    assert float(hass.states.get("sensor.ir_balancing_time").state) > 0
+
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.ir_internal_resistance_measurements").state == "1"
+    assert hass.states.get("sensor.ir_balancing_phases").state == "1"
+
+
+async def test_balancer_sensors_only_with_balancer(hass: HomeAssistant) -> None:
+    """Ohne Balancer-Entität gibt es keine Balancing-Zeit, wohl aber den Bedarf."""
+    set_cells(hass, "akku1", [3.3] * 16, 0)
+    await _setup(hass, "akku1", 16)
+    assert hass.states.get("sensor.akku1_balancing_time") is None
+    assert hass.states.get("sensor.akku1_balancing_need") is not None

@@ -17,7 +17,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import EntityCategory, UnitOfElectricPotential
+from homeassistant.const import EntityCategory, UnitOfElectricPotential, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -51,6 +51,16 @@ class AkkuSensorDescription(SensorEntityDescription):
     """Beschreibung eines Akku-Sensors."""
 
     value_fn: Callable[[AkkuSnapshot], Any]
+    exists_fn: Callable[[CellScopeCoordinator], bool] = lambda _: True
+
+
+def _has_balancer(coordinator: CellScopeCoordinator) -> bool:
+    return coordinator.balancer_entity is not None
+
+
+def _last_resistance_time(snapshot: AkkuSnapshot) -> datetime | None:
+    last = snapshot.last_resistance
+    return dt_util.parse_datetime(last["time"]) if last else None
 
 
 AKKU_SENSORS: tuple[AkkuSensorDescription, ...] = (
@@ -124,6 +134,70 @@ AKKU_SENSORS: tuple[AkkuSensorDescription, ...] = (
         translation_key="most_conspicuous_cell",
         value_fn=_most_conspicuous,
     ),
+    AkkuSensorDescription(
+        key="pack_resistance",
+        translation_key="pack_resistance",
+        native_unit_of_measurement="mΩ",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=2,
+        value_fn=lambda s: s.pack_resistance_mohm,
+    ),
+    AkkuSensorDescription(
+        key="last_resistance_measurement",
+        translation_key="last_resistance_measurement",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=_last_resistance_time,
+    ),
+    AkkuSensorDescription(
+        key="resistance_measurements",
+        translation_key="resistance_measurements",
+        state_class=SensorStateClass.TOTAL,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda s: s.resistance_count,
+    ),
+    AkkuSensorDescription(
+        key="rest_phases",
+        translation_key="rest_phases",
+        state_class=SensorStateClass.TOTAL,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda s: s.rest_phase_count,
+    ),
+    AkkuSensorDescription(
+        key="balancing_need",
+        translation_key="balancing_need",
+        device_class=SensorDeviceClass.ENUM,
+        options=["none", "recommended", "urgent"],
+        value_fn=lambda s: s.balancing_need,
+    ),
+    AkkuSensorDescription(
+        key="balancing_time",
+        translation_key="balancing_time",
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        suggested_unit_of_measurement=UnitOfTime.HOURS,
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        suggested_display_precision=1,
+        exists_fn=_has_balancer,
+        value_fn=lambda s: round(s.balancing.total_seconds) if s.balancing else None,
+    ),
+    AkkuSensorDescription(
+        key="balancing_activations",
+        translation_key="balancing_activations",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        exists_fn=_has_balancer,
+        value_fn=lambda s: s.balancing.activations if s.balancing else None,
+    ),
+    AkkuSensorDescription(
+        key="balancing_effect",
+        translation_key="balancing_effect",
+        native_unit_of_measurement=UnitOfElectricPotential.MILLIVOLT,
+        device_class=SensorDeviceClass.VOLTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        exists_fn=_has_balancer,
+        value_fn=lambda s: s.balancing.last_effect_mv if s.balancing else None,
+    ),
 )
 
 
@@ -188,6 +262,37 @@ CELL_SENSORS: tuple[CellSensorDescription, ...] = (
 )
 
 
+@dataclass(frozen=True, kw_only=True)
+class CellMeasurementDescription(SensorEntityDescription):
+    """Messwert pro Zelle aus der Liste im Snapshot."""
+
+    value_fn: Callable[[AkkuSnapshot, int], float | None]
+
+
+def _cell_value(values: list[float | None], cell: int) -> float | None:
+    return values[cell - 1] if len(values) >= cell else None
+
+
+CELL_MEASUREMENT_SENSORS: tuple[CellMeasurementDescription, ...] = (
+    CellMeasurementDescription(
+        key="resistance",
+        translation_key="cell_resistance",
+        native_unit_of_measurement="mΩ",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=2,
+        value_fn=lambda s, cell: _cell_value(s.resistance_mohm, cell),
+    ),
+    CellMeasurementDescription(
+        key="self_discharge",
+        translation_key="cell_self_discharge",
+        native_unit_of_measurement="mV/d",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda s, cell: _cell_value(s.self_discharge_mv_day, cell),
+    ),
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: CellScopeConfigEntry,
@@ -195,9 +300,16 @@ async def async_setup_entry(
 ) -> None:
     """Legt die Sensoren eines Akkus an."""
     coordinator = entry.runtime_data
-    entities: list[SensorEntity] = [AkkuSensor(coordinator, d) for d in AKKU_SENSORS]
+    entities: list[SensorEntity] = [
+        AkkuSensor(coordinator, d) for d in AKKU_SENSORS if d.exists_fn(coordinator)
+    ]
     cell_count = int(entry.data[CONF_CELL_COUNT])
     entities.extend(CellDeviationSensor(coordinator, cell) for cell in range(1, cell_count + 1))
+    entities.extend(
+        CellMeasurementSensor(coordinator, cell, description)
+        for cell in range(1, cell_count + 1)
+        for description in CELL_MEASUREMENT_SENSORS
+    )
     entities.extend(
         CellAnalysisSensor(coordinator, cell, description)
         for cell in range(1, cell_count + 1)
@@ -269,3 +381,26 @@ class CellAnalysisSensor(CellScopeEntity, SensorEntity):
         if len(cells) < self._cell:
             return None
         return self.entity_description.value_fn(cells[self._cell - 1])
+
+
+class CellMeasurementSensor(CellScopeEntity, SensorEntity):
+    """Innenwiderstand oder Selbstentladung einer Zelle (Median der letzten Messungen)."""
+
+    entity_description: CellMeasurementDescription
+
+    def __init__(
+        self,
+        coordinator: CellScopeCoordinator,
+        cell: int,
+        description: CellMeasurementDescription,
+    ) -> None:
+        """Initialisiert den Sensor für Zelle `cell` (ab 1)."""
+        super().__init__(coordinator, f"cell_{cell}_{description.key}")
+        self.entity_description = description
+        self._cell = cell
+        self._attr_translation_placeholders = {"cell": str(cell)}
+
+    @property
+    def native_value(self) -> float | None:
+        """Aktueller Median."""
+        return self.entity_description.value_fn(self.coordinator.data, self._cell)

@@ -109,8 +109,17 @@ const TEXT = {
     noteLoad: "Innenwiderstand gemessen, ΔI {a} A",
     noteCapacity: "{ah} Ah, SoH {soh} %",
     ai: "KI-Diagnose",
-    aiSoon: "folgt in einer späteren Version",
-    aiText: "Hier erscheint künftig eine kurze Diagnose in Worten. Ein Sprachmodell erstellt sie aus den Kennzahlen dieser Seite; es entscheidet und schaltet nichts.",
+    aiOff: "nicht eingerichtet",
+    aiOffText: "Eine KI kann aus den Kennzahlen dieser Seite eine kurze Diagnose in Worten schreiben. Wähle dazu in den Optionen des Akkus eine KI-Aufgabe, lokal (z. B. Ollama) oder in der Cloud. Sie entscheidet und schaltet nichts.",
+    aiNone: "Noch keine Diagnose erstellt.",
+    aiCreate: "Jetzt erstellen",
+    aiRecreate: "Neu erstellen",
+    aiRunning: "Diagnose wird erstellt …",
+    aiRecommendation: "Empfehlung",
+    aiCreated: "erstellt {time} mit {entity}",
+    aiBasis: "Beruht auf {upper} Vollladungen, {lower} tiefen Entladungen, {ir} Widerstandsmessungen und {cap} Kapazitätsmessungen.",
+    aiError: "Letzter Fehler: {error}",
+    severity: { none: "Kein Befund", info: "Hinweis", warning: "Warnung", critical: "Kritisch" },
     updated: "Stand {time}",
   },
   en: {
@@ -210,8 +219,17 @@ const TEXT = {
     noteLoad: "internal resistance measured, ΔI {a} A",
     noteCapacity: "{ah} Ah, SoH {soh} %",
     ai: "AI diagnosis",
-    aiSoon: "coming in a later version",
-    aiText: "A short diagnosis in words will appear here. A language model writes it from the figures on this page; it decides and switches nothing.",
+    aiOff: "not set up",
+    aiOffText: "An AI can write a short diagnosis in words from the figures on this page. Choose an AI task in the battery options, local (e.g. Ollama) or cloud. It decides and switches nothing.",
+    aiNone: "No diagnosis created yet.",
+    aiCreate: "Create now",
+    aiRecreate: "Create again",
+    aiRunning: "Creating diagnosis …",
+    aiRecommendation: "Recommendation",
+    aiCreated: "created {time} with {entity}",
+    aiBasis: "Based on {upper} full charges, {lower} deep discharges, {ir} resistance measurements and {cap} capacity measurements.",
+    aiError: "Last error: {error}",
+    severity: { none: "No finding", info: "Info", warning: "Warning", critical: "Critical" },
     updated: "As of {time}",
   },
 };
@@ -314,6 +332,7 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 620p
 th { text-align: left; color: var(--cs-muted); font-size: 12px; font-weight: 500; padding: 8px; }
 td { padding: 10px 8px; border-top: 1px solid var(--divider-color); }
 td.note { color: var(--cs-muted); }
+.link:disabled { color: var(--cs-muted); cursor: default; }
 .link { font: inherit; font-size: 14px; background: none; border: none; color: var(--cs-accent); cursor: pointer; padding: 4px 0; align-self: flex-start; }
 .ai { border: 1px dashed var(--divider-color); }
 @media (max-width: 600px) { .kpi .value { font-size: 22px; } .title h2 { font-size: 22px; } main { padding: 16px 12px 40px; } }
@@ -467,6 +486,8 @@ class CellScopePanel extends HTMLElement {
     } else if (action === "cell") {
       this._cell = Number(value);
       this._render();
+    } else if (action === "diagnose") {
+      this._diagnose();
     } else if (action === "all-events") {
       this._showAllEvents = true;
       this._render();
@@ -529,10 +550,60 @@ class CellScopePanel extends HTMLElement {
       <section class="card">${this._renderHeatmap(d)}</section>
       <div class="charts">${this._renderCharts(d)}</div>
       <section class="card">${this._renderEvents(d)}</section>
-      <section class="card ai">
-        <div class="card-head"><h3>${esc(t.ai)}</h3><span class="muted small">${esc(t.aiSoon)}</span></div>
-        <p class="muted">${esc(t.aiText)}</p>
+      ${this._renderAi(d)}`;
+  }
+
+  _renderAi(d) {
+    const t = this._t;
+    const ai = d.ai;
+    if (!ai || !ai.configured) {
+      return `<section class="card ai">
+        <div class="card-head"><h3>${esc(t.ai)}</h3><span class="muted small">${esc(t.aiOff)}</span></div>
+        <p class="muted">${esc(t.aiOffText)}</p>
       </section>`;
+    }
+    const running = ai.running || this._aiBusy;
+    const admin = this._hass?.user?.is_admin;
+    const diag = ai.diagnosis;
+    const button = admin
+      ? `<button class="link" data-action="diagnose" ${running ? "disabled" : ""}>${esc(running ? t.aiRunning : diag ? t.aiRecreate : t.aiCreate)}</button>`
+      : running ? `<span class="muted small">${esc(t.aiRunning)}</span>` : "";
+    const error = ai.last_error || this._aiError;
+    const errorLine = error ? `<span class="small" style="color:var(--cs-red)">${esc(fill(t.aiError, { error }))}</span>` : "";
+    if (!diag) {
+      return `<section class="card ai">
+        <div class="card-head"><h3>${esc(t.ai)}</h3><span class="muted small">${esc(ai.entity_id)}</span></div>
+        <p class="muted">${esc(t.aiNone)}</p>${errorLine}${button}
+      </section>`;
+    }
+    const sev = diag.severity || (diag.finding ? "warning" : diag.finding === false ? "none" : null);
+    const look = { none: STATUS_LOOK.ok, info: STATUS_LOOK.none, warning: STATUS_LOOK.watch, critical: STATUS_LOOK.conspicuous }[sev];
+    const pill = sev ? `<span class="pill" style="background:${look.bg};color:${look.fg}">${esc(t.severity[sev])}</span>` : "";
+    const b = diag.basis || {};
+    const basis = fill(t.aiBasis, { upper: b.upper_events ?? 0, lower: b.lower_events ?? 0, ir: b.resistance_measurements ?? 0, cap: b.capacity_measurements ?? 0 });
+    return `<section class="card">
+      <div class="card-head"><h3>${esc(t.ai)}</h3><span class="muted small">${esc(fill(t.aiCreated, { time: this._date(diag.created, true), entity: diag.ai_task_entity || ai.entity_id }))}</span></div>
+      ${pill}
+      <p><strong>${esc(diag.summary)}</strong></p>
+      ${diag.diagnosis && diag.diagnosis !== diag.summary ? `<p>${esc(diag.diagnosis)}</p>` : ""}
+      ${diag.recommendation ? `<p><span class="muted">${esc(t.aiRecommendation)}:</span> ${esc(diag.recommendation)}</p>` : ""}
+      <span class="muted small">${esc(basis)}</span>
+      ${errorLine}${button}
+    </section>`;
+  }
+
+  async _diagnose() {
+    if (this._aiBusy) return;
+    this._aiBusy = true;
+    this._aiError = null;
+    this._render();
+    try {
+      await this._hass.callWS({ type: "cellscope/diagnose", entry_id: this._selected });
+    } catch (err) {
+      this._aiError = err.message || String(err);
+    }
+    this._aiBusy = false;
+    await this._loadBattery(true);
   }
 
   _renderKpis(d) {

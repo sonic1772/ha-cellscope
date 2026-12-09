@@ -57,6 +57,12 @@ async def async_get_config_entry_diagnostics(
             "test_armed": data.test_armed,
             "test_blocked_by": data.test_conditions.reasons if data.test_conditions else None,
         },
+        "ai": {
+            "ai_task_entity": entry.runtime_data.ai_entity,
+            "auto": entry.runtime_data.ai_auto,
+            "last_error": entry.runtime_data.ai_last_error,
+            "diagnosis": entry.runtime_data.diagnosis,
+        },
         # Ohne Messreihen, damit die Datei klein bleibt
         "last_events": [
             {k: v for k, v in event.items() if k != "samples"} for event in data.events[-10:]

@@ -82,7 +82,9 @@
           "deviation_threshold_mv": "Cell deviation threshold",
           "test_season_start_month": "Capacity test from month",
           "test_season_end_month": "Capacity test until month",
-          "full_charge_interval_days": "Full charge interval"
+          "full_charge_interval_days": "Full charge interval",
+          "ai_task_entity": "AI task for the diagnosis",
+          "ai_auto": "Diagnose automatically after events"
         },
         "data_description": {
           "upper_knee_v": "Cell voltage above which a charge event is recorded.",
@@ -94,7 +96,9 @@
           "deviation_threshold_mv": "From this average deviation a cell is marked as 'watch', from twice this value as 'conspicuous'.",
           "test_season_start_month": "First month in which a capacity test is allowed (1 to 12).",
           "test_season_end_month": "Last allowed month. If it is before the first month, the period spans the turn of the year.",
-          "full_charge_interval_days": "After this many days without a full charge, 'Full charge recommended' turns on."
+          "full_charge_interval_days": "After this many days without a full charge, 'Full charge recommended' turns on.",
+          "ai_task_entity": "Any AI task entity, local (e.g. Ollama) or cloud (e.g. OpenAI, Google Gemini, Anthropic). Leave empty to turn the AI diagnosis off.",
+          "ai_auto": "Writes a new diagnosis after each full charge and deep discharge, at most once per hour."
         }
       }
     },
@@ -252,6 +256,41 @@
           "idle": "Idle",
           "armed": "Armed"
         }
+      },
+      "ai_diagnosis": {
+        "name": "AI diagnosis",
+        "state_attributes": {
+          "diagnosis": {
+            "name": "Diagnosis"
+          },
+          "recommendation": {
+            "name": "Recommendation"
+          },
+          "finding": {
+            "name": "Finding"
+          },
+          "severity": {
+            "name": "Severity",
+            "state": {
+              "none": "None",
+              "info": "Info",
+              "warning": "Warning",
+              "critical": "Critical"
+            }
+          },
+          "created": {
+            "name": "Created"
+          },
+          "ai_task_entity": {
+            "name": "AI task"
+          },
+          "running": {
+            "name": "Running"
+          },
+          "last_error": {
+            "name": "Last error"
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -294,6 +333,9 @@
       },
       "cancel_capacity_test": {
         "name": "Cancel capacity test"
+      },
+      "create_ai_diagnosis": {
+        "name": "Create AI diagnosis"
       }
     }
   },
@@ -306,6 +348,18 @@
   "exceptions": {
     "capacity_test_not_possible": {
       "message": "A capacity test is not advisable right now. Not met: {reasons} (season = outside the allowed months, temperature = battery below 15 °C, not_full = no full charge in the last 24 hours)."
+    },
+    "ai_not_configured": {
+      "message": "No AI task is selected for this battery. Choose one in the options."
+    },
+    "ai_unavailable": {
+      "message": "The AI task integration is not loaded. Set up an AI integration first (e.g. Ollama, OpenAI, Google Gemini or Anthropic)."
+    },
+    "ai_running": {
+      "message": "A diagnosis is already being created."
+    },
+    "ai_failed": {
+      "message": "The AI diagnosis failed: {error}"
     }
   }
 }

@@ -26,9 +26,14 @@ async def async_setup_entry(
 ) -> None:
     """Legt die Knöpfe eines Akkus an."""
     coordinator = entry.runtime_data
-    async_add_entities(
-        [StartCapacityTestButton(coordinator), CancelCapacityTestButton(coordinator)]
-    )
+    entities: list[ButtonEntity] = [
+        StartCapacityTestButton(coordinator),
+        CancelCapacityTestButton(coordinator),
+    ]
+    # Nur mit gewählter AI-Task-Entität, sonst bleibt die KI-Diagnose aus
+    if coordinator.ai_entity:
+        entities.append(CreateDiagnosisButton(coordinator))
+    async_add_entities(entities)
 
 
 class StartCapacityTestButton(CellScopeEntity, ButtonEntity):
@@ -66,3 +71,17 @@ class CancelCapacityTestButton(CellScopeEntity, ButtonEntity):
         """Setzt den Test zurück."""
         self.coordinator.cancel_capacity_test()
         await self.coordinator.async_refresh()
+
+
+class CreateDiagnosisButton(CellScopeEntity, ButtonEntity):
+    """Lässt die gewählte AI-Task-Entität sofort eine Diagnose schreiben."""
+
+    _attr_translation_key = "create_ai_diagnosis"
+
+    def __init__(self, coordinator: CellScopeCoordinator) -> None:
+        """Initialisiert den Knopf."""
+        super().__init__(coordinator, "create_ai_diagnosis")
+
+    async def async_press(self) -> None:
+        """Erstellt die Diagnose; Fehler meldet der Coordinator mit Übersetzung."""
+        await self.coordinator.async_create_diagnosis()

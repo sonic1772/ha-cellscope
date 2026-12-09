@@ -411,6 +411,8 @@ async def async_setup_entry(
     entities: list[SensorEntity] = [
         AkkuSensor(coordinator, d) for d in AKKU_SENSORS if d.exists_fn(coordinator)
     ]
+    if coordinator.ai_entity:
+        entities.append(AiDiagnosisSensor(coordinator))
     cell_count = int(entry.data[CONF_CELL_COUNT])
     entities.extend(CellDeviationSensor(coordinator, cell) for cell in range(1, cell_count + 1))
     entities.extend(
@@ -442,6 +444,37 @@ class AkkuSensor(CellScopeEntity, SensorEntity):
     def native_value(self) -> Any:
         """Aktueller Wert."""
         return self.entity_description.value_fn(self.coordinator.data)
+
+
+class AiDiagnosisSensor(CellScopeEntity, SensorEntity):
+    """Letzte KI-Diagnose: Zustand ist die Kurzfassung, der volle Text steht im Attribut."""
+
+    _attr_translation_key = "ai_diagnosis"
+
+    def __init__(self, coordinator: CellScopeCoordinator) -> None:
+        """Initialisiert den Sensor."""
+        super().__init__(coordinator, "ai_diagnosis")
+
+    @property
+    def native_value(self) -> str | None:
+        """Kurzfassung der letzten Diagnose."""
+        diagnosis = self.coordinator.diagnosis
+        return diagnosis["summary"] if diagnosis else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Volltext, Empfehlung, Befund, Zeitpunkt und verwendete Entität."""
+        diagnosis = self.coordinator.diagnosis or {}
+        return {
+            "diagnosis": diagnosis.get("diagnosis"),
+            "recommendation": diagnosis.get("recommendation"),
+            "finding": diagnosis.get("finding"),
+            "severity": diagnosis.get("severity"),
+            "created": diagnosis.get("created"),
+            "ai_task_entity": self.coordinator.ai_entity,
+            "running": self.coordinator.ai_running,
+            "last_error": self.coordinator.ai_last_error,
+        }
 
 
 class CellDeviationSensor(CellScopeEntity, SensorEntity):

@@ -33,6 +33,8 @@ CONF_DEVIATION_THRESHOLD_MV: Final = "deviation_threshold_mv"
 CONF_TEST_SEASON_START: Final = "test_season_start_month"
 CONF_TEST_SEASON_END: Final = "test_season_end_month"
 CONF_FULL_CHARGE_INTERVAL_DAYS: Final = "full_charge_interval_days"
+CONF_AI_TASK_ENTITY: Final = "ai_task_entity"
+CONF_AI_AUTO: Final = "ai_auto"
 
 MIN_CELLS: Final = 4
 MAX_CELLS: Final = 32
@@ -95,6 +97,11 @@ CAPACITY_TEST_MIN_TEMP_C: Final = 15.0
 CAPACITY_TEST_ARM_HOURS: Final = 36
 # Empfehlung "Vollladung sinnvoll": spätestens nach so vielen Tagen
 DEFAULT_FULL_CHARGE_INTERVAL_DAYS: Final = 14
+
+# KI-Diagnose: automatisch kurz nach einem Ereignis, höchstens einmal pro Stunde
+AI_AUTO_DELAY_SECONDS: Final = 10
+AI_AUTO_MIN_INTERVAL_MINUTES: Final = 60
+EVENT_AI_DIAGNOSIS: Final = f"{DOMAIN}_ai_diagnosis"
 
 # Seitenleisten-Seite
 PANEL_URL_PATH: Final = DOMAIN

@@ -23,6 +23,8 @@ from homeassistant.helpers import selector
 from .autodetect import suggest_entities
 from .const import (
     CHEMISTRY_DEFAULTS,
+    CONF_AI_AUTO,
+    CONF_AI_TASK_ENTITY,
     CONF_ANALYSIS_WINDOW,
     CONF_BALANCER_ENTITY,
     CONF_CAPACITY_AH,
@@ -315,6 +317,10 @@ class CellScopeOptionsFlow(OptionsFlowWithReload):
                         mode=selector.NumberSelectorMode.BOX,
                     )
                 ),
+                vol.Optional(CONF_AI_TASK_ENTITY): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="ai_task")
+                ),
+                vol.Required(CONF_AI_AUTO): selector.BooleanSelector(),
                 vol.Required(CONF_FULL_CHARGE_INTERVAL_DAYS): selector.NumberSelector(
                     selector.NumberSelectorConfig(
                         min=1,
@@ -337,6 +343,7 @@ class CellScopeOptionsFlow(OptionsFlowWithReload):
                     CONF_TEST_SEASON_START: DEFAULT_TEST_SEASON_START,
                     CONF_TEST_SEASON_END: DEFAULT_TEST_SEASON_END,
                     CONF_FULL_CHARGE_INTERVAL_DAYS: DEFAULT_FULL_CHARGE_INTERVAL_DAYS,
+                    CONF_AI_AUTO: True,
                     **self.config_entry.options,
                 },
             ),

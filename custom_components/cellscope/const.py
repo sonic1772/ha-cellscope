@@ -103,6 +103,9 @@ AI_AUTO_DELAY_SECONDS: Final = 10
 AI_AUTO_MIN_INTERVAL_MINUTES: Final = 60
 EVENT_AI_DIAGNOSIS: Final = f"{DOMAIN}_ai_diagnosis"
 
+# Wird ausgelöst, wenn die Anomalie-Erkennung eine neue Auffälligkeit findet
+EVENT_ANOMALY: Final = f"{DOMAIN}_anomaly_detected"
+
 # Seitenleisten-Seite
 PANEL_URL_PATH: Final = DOMAIN
 PANEL_COMPONENT: Final = "cellscope-panel"

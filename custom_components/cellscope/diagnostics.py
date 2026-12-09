@@ -57,6 +57,11 @@ async def async_get_config_entry_diagnostics(
             "test_armed": data.test_armed,
             "test_blocked_by": data.test_conditions.reasons if data.test_conditions else None,
         },
+        "anomaly": {
+            "state": data.anomaly.state if data.anomaly else None,
+            "observations": data.anomaly.observations if data.anomaly else None,
+            "anomalies": [a.as_dict() for a in data.anomaly.anomalies] if data.anomaly else [],
+        },
         "ai": {
             "ai_task_entity": entry.runtime_data.ai_entity,
             "auto": entry.runtime_data.ai_auto,

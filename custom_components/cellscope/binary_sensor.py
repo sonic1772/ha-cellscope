@@ -30,6 +30,7 @@ async def async_setup_entry(
             CellProblemSensor(coordinator),
             CapacityTestPossibleSensor(coordinator),
             FullChargeRecommendedSensor(coordinator),
+            AnomalyBinarySensor(coordinator),
         ]
     )
 
@@ -107,3 +108,28 @@ class FullChargeRecommendedSensor(CellScopeEntity, BinarySensorEntity):
             "days_since_full": recommendation.days_since_full(dt_util.utcnow()),
             "due": recommendation.due.isoformat() if recommendation.due else None,
         }
+
+
+class AnomalyBinarySensor(CellScopeEntity, BinarySensorEntity):
+    """An, wenn eine Zelle sich anders verhält als bisher. Unbekannt, solange gelernt wird."""
+
+    _attr_translation_key = "anomaly"
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+
+    def __init__(self, coordinator: CellScopeCoordinator) -> None:
+        """Initialisiert den Sensor."""
+        super().__init__(coordinator, "anomaly")
+
+    @property
+    def is_on(self) -> bool | None:
+        """True bei Anomalie, None während der Lernphase."""
+        result = self.coordinator.data.anomaly
+        if result is None or result.learning:
+            return None
+        return bool(result.anomalies)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, list[int]]:
+        """Zellen mit Anomalie."""
+        result = self.coordinator.data.anomaly
+        return {"anomalous_cells": result.cells if result else []}

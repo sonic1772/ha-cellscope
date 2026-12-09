@@ -291,6 +291,28 @@
             "name": "Letzter Fehler"
           }
         }
+      },
+      "anomaly_detection": {
+        "name": "Anomalie-Erkennung",
+        "state": {
+          "learning": "Lernt noch",
+          "normal": "Normal",
+          "anomaly": "Anomalie"
+        },
+        "state_attributes": {
+          "progress_percent": {
+            "name": "Lernfortschritt"
+          },
+          "observations": {
+            "name": "Beobachtungen"
+          },
+          "anomalous_cells": {
+            "name": "Zellen mit Anomalie"
+          },
+          "anomalies": {
+            "name": "Anomalien"
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -323,6 +345,14 @@
           },
           "due": {
             "name": "Fällig"
+          }
+        }
+      },
+      "anomaly": {
+        "name": "Anomalie",
+        "state_attributes": {
+          "anomalous_cells": {
+            "name": "Zellen mit Anomalie"
           }
         }
       }

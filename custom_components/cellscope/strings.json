@@ -177,6 +177,41 @@
       },
       "cell_lag_bottom": {
         "name": "Cell {cell} offset bottom"
+      },
+      "pack_resistance": {
+        "name": "Pack internal resistance"
+      },
+      "last_resistance_measurement": {
+        "name": "Last internal resistance measurement"
+      },
+      "resistance_measurements": {
+        "name": "Internal resistance measurements"
+      },
+      "rest_phases": {
+        "name": "Evaluated rest phases"
+      },
+      "balancing_need": {
+        "name": "Balancing need",
+        "state": {
+          "none": "None",
+          "recommended": "Recommended",
+          "urgent": "Urgent"
+        }
+      },
+      "balancing_time": {
+        "name": "Balancing time"
+      },
+      "balancing_activations": {
+        "name": "Balancing phases"
+      },
+      "balancing_effect": {
+        "name": "Balancing effect"
+      },
+      "cell_resistance": {
+        "name": "Cell {cell} internal resistance"
+      },
+      "cell_self_discharge": {
+        "name": "Cell {cell} self-discharge"
       }
     },
     "binary_sensor": {

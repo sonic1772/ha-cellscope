@@ -43,6 +43,9 @@ PRE_BUFFER_SECONDS: Final = 600
 # Obergrenzen für den eigenen Speicher
 MAX_STORED_EVENTS: Final = 500
 MAX_SAMPLES_PER_EVENT: Final = 360
+MAX_STORED_MEASUREMENTS: Final = 500
+# Innenwiderstand und Selbstentladung: Median über so viele letzte Messungen
+MEASUREMENT_WINDOW: Final = 10
 
 STORAGE_VERSION: Final = 1
 

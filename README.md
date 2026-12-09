@@ -18,6 +18,9 @@ CellScope steuert nichts. Es beobachtet nur und speichert Messereignisse dauerha
 - Status pro Zelle: unauffällig, beobachten, auffällig. Dazu „Auffälligste Zelle“ und ein Problem-Sensor pro Akku.
 - Eintrag unter Reparaturen, solange eine Zelle auffällig ist.
 - Ereignis `cellscope_event_recorded` nach jeder Ladung über das obere Knie und Entladung unter das untere Knie, z. B. für eine Push-Zusammenfassung.
+- Innenwiderstand pro Zelle und für den ganzen Akku, gemessen an Laststufen ab der Mindest-Laststufe (Vorgabe 0,15 C, bei 105 Ah also gut 15 A). Ausgegeben wird der Median der letzten 10 Messungen.
+- Selbstentladung pro Zelle: Drift gegenüber dem Zellmittel in mV pro Tag, gemessen in Ruhephasen ab 6 Stunden.
+- Balancing-Bedarf aus der Zellabweichung der letzten Vollladung. Mit einer Balancer-Entität zusätzlich Balancing-Zeit, Anzahl der Phasen und die Wirkung der letzten Phase in mV.
 - Diagnosedaten zum Herunterladen.
 
 ## Installation
@@ -61,7 +64,9 @@ Für einen weiteren Akku die Integration einfach noch einmal hinzufügen. Akkugr
 | Akku | Zellabweichung, mittlere Zellspannung, höchste/niedrigste Zelle | live |
 | Akku | Letztes Lade-/Entladeereignis, führende Zelle oben/unten | aus dem letzten Ereignis |
 | Akku | Auffälligste Zelle, Zellproblem (binär) | aus dem Zellranking |
-| Zelle | Abweichung vom Mittel, Status, Ursache | pro Zelle |
+| Akku | Innenwiderstand Akku, Balancing-Bedarf | aus Laststufen bzw. der letzten Vollladung |
+| Akku | Balancing-Zeit, Balancing-Phasen, Balancing-Wirkung | nur mit Balancer-Entität |
+| Zelle | Abweichung vom Mittel, Status, Ursache, Innenwiderstand, Selbstentladung | pro Zelle |
 | Zelle | Rang oben/unten, Vorsprung oben, Abstand unten | standardmäßig deaktiviert |
 
 ## Beispiel: Zusammenfassung nach der Vollladung
@@ -91,12 +96,14 @@ Das Ereignis enthält `config_entry_id`, `name`, `type` (`upper_knee` oder `lowe
 
 ## Datenaktualisierung
 
-CellScope fragt nichts ab. Es reagiert auf Zustandsänderungen der gewählten Sensoren und fasst sie in Abständen von 2 Sekunden zusammen.
+CellScope fragt keine Geräte ab. Es reagiert auf Zustandsänderungen der gewählten Sensoren, fasst sie in Abständen von 2 Sekunden zusammen und liest die Werte zusätzlich alle 30 Sekunden, damit ruhige Abschnitte genug Messpunkte haben.
 
 ## Bekannte Einschränkungen
 
 - Die Genauigkeit hängt davon ab, wie oft dein BMS neue Zellwerte liefert.
-- Zellspannungen und Strom kommen oft nicht exakt gleichzeitig an.
+- Zellspannungen und Strom kommen oft nicht exakt gleichzeitig an. Die Innenwiderstandsmessung mittelt deshalb je 60 Sekunden vor und nach einer Laststufe und lässt 45 Sekunden Einschwingzeit aus. Sie braucht Laststufen, bei denen der Strom davor und danach ruhig bleibt, z. B. wenn der Wechselrichter zu- oder abschaltet.
+- Der gemessene Innenwiderstand enthält Verbinder und Polarisation. Er taugt für den Vergleich der Zellen und den Trend, nicht als Datenblattwert.
+- Die Selbstentladung zeigt sich im flachen Bereich der LiFePO4-Kennlinie kaum in der Spannung. Am aussagekräftigsten sind Ruhephasen bei hohem Ladestand.
 - Im flachen Bereich der LiFePO4-Kennlinie sagen Zellspannungen wenig über den Zustand aus. Deshalb wertet CellScope vor allem die Knie aus.
 
 ## Entfernen
@@ -105,7 +112,7 @@ Einstellungen → Geräte & Dienste → CellScope → Eintrag löschen. Der gesp
 
 ## Geplant
 
-Innenwiderstand, Balancing-Statistik, Selbstentladung, SoH und Prognose, eigene Seitenleisten-Seite, optionale KI-Diagnose über `ai_task`.
+SoH und Prognose, eigene Seitenleisten-Seite, optionale KI-Diagnose über `ai_task`.
 
 ## Lizenz
 

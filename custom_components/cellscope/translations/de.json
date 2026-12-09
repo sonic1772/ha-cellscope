@@ -177,6 +177,41 @@
       },
       "cell_lag_bottom": {
         "name": "Zelle {cell} Abstand unten"
+      },
+      "pack_resistance": {
+        "name": "Innenwiderstand Akku"
+      },
+      "last_resistance_measurement": {
+        "name": "Letzte Innenwiderstandsmessung"
+      },
+      "resistance_measurements": {
+        "name": "Innenwiderstandsmessungen"
+      },
+      "rest_phases": {
+        "name": "Ausgewertete Ruhephasen"
+      },
+      "balancing_need": {
+        "name": "Balancing-Bedarf",
+        "state": {
+          "none": "Kein",
+          "recommended": "Empfohlen",
+          "urgent": "Dringend"
+        }
+      },
+      "balancing_time": {
+        "name": "Balancing-Zeit"
+      },
+      "balancing_activations": {
+        "name": "Balancing-Phasen"
+      },
+      "balancing_effect": {
+        "name": "Balancing-Wirkung"
+      },
+      "cell_resistance": {
+        "name": "Zelle {cell} Innenwiderstand"
+      },
+      "cell_self_discharge": {
+        "name": "Zelle {cell} Selbstentladung"
       }
     },
     "binary_sensor": {

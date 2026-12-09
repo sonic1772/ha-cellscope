@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+
+- Neue Option „Ruhestrom“ (Standard 0 = aus): wird als Entladung verbucht, solange der Stromsensor genau 0 A meldet. Gleicht die Totzone mancher BMS (z. B. Daly) aus.
+- Neuer Sensor „Ruhestrom-Vorschlag“: Schätzung aus der Bilanz zwischen zwei Vollladungen (Median der letzten fünf), auch im Optionsdialog angezeigt.
+
 ## 0.7.1
 
 - Einzelne unplausible Zellspannungen werden herausgefiltert: Springt eine Zelle um mehr als 0,15 V, während der Median aller Zellen ruhig bleibt, wird der letzte Wert weiterverwendet, bis sich der Sprung 90 s lang bestätigt. Laststufen und langsame Abfälle am unteren Knie sind nicht betroffen.

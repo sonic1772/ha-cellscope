@@ -124,6 +124,9 @@
       },
       "ai_diagnosis": {
         "default": "mdi:robot-outline"
+      },
+      "standby_current_suggestion": {
+        "default": "mdi:sleep"
       }
     },
     "binary_sensor": {

@@ -138,3 +138,73 @@ def test_test_conditions() -> None:
     # Zeitraum über den Jahreswechsel
     assert check_test_conditions(winter, 10, 3, None, 15.0, winter).season_ok
     assert not check_test_conditions(summer, 10, 3, None, 15.0, summer).season_ok
+
+
+def test_standby_counted_only_at_exactly_zero() -> None:
+    """Der Ruhestrom wird nur verbucht, wenn der Sensor genau 0 A meldet."""
+    tracker = CapacityTracker()
+    tracker.mark_full(T0)
+    t = _run(tracker, T0, 600, 0.0, standby_a=0.5)
+    assert tracker.discharged_ah == pytest.approx(5.0)
+    assert tracker.segment_net_ah == pytest.approx(5.0)
+    _run(tracker, t, 60, -0.0, standby_a=0.5)
+    assert tracker.discharged_ah == pytest.approx(5.5)
+    # gemessener Strom bleibt unverändert
+    _run(tracker, t + timedelta(hours=2), 60, -2.0, standby_a=0.5)
+    assert tracker.discharged_ah == pytest.approx(7.5)
+    # ohne Ruhestrom zählt 0 A nichts
+    off = CapacityTracker()
+    _run(off, T0, 600, 0.0)
+    assert off.discharged_ah == 0.0
+
+
+def test_standby_estimate_from_balance_between_full_charges() -> None:
+    """Fehlende Ah zwischen zwei Vollladungen geteilt durch die Zeit bei 0 A."""
+    tracker = CapacityTracker()
+    tracker.mark_full(T0, 105.0)
+    assert tracker.standby_suggestion() is None
+    # 12 h nachts 0 A, dabei real 0,4 A Verbrauch = 4,8 Ah
+    t = _run(tracker, T0, 720, 0.0)
+    # tagsüber 10 Ah entladen, danach 15 Ah geladen (wieder voll)
+    t = _run(tracker, t, 60, -10.0)
+    t = _run(tracker, t, 60, 15.0 / 0.99 * (14.8 / 15.0))
+    tracker.mark_full(t, 105.0)
+    assert tracker.standby_suggestion() == pytest.approx(0.4, abs=0.01)
+    assert tracker.standby_estimates[0]["zero_hours"] == 12.0
+    # Bilanz beginnt neu
+    assert tracker.cycle_zero_seconds == 0.0
+    restored = CapacityTracker.from_dict(tracker.as_dict())
+    assert restored.standby_suggestion() == tracker.standby_suggestion()
+    assert restored.cycle_start == t
+
+
+def test_standby_estimate_rejected_when_implausible() -> None:
+    """Zu wenig Zeit bei 0 A, zu langer Zyklus oder unplausible Werte zählen nicht."""
+    tracker = CapacityTracker()
+    tracker.mark_full(T0, 105.0)
+    t = _run(tracker, T0, 120, 0.0)
+    tracker.mark_full(t, 105.0)  # nur 2 h bei 0 A
+    t = _run(tracker, t, 720, 0.0)
+    t = _run(tracker, t, 60, 10.0)  # plausibel, aber der Zyklus wird zu lang
+    tracker.mark_full(t + timedelta(days=8), 105.0)  # Zyklus zu lang
+    t = t + timedelta(days=8)
+    t = _run(tracker, t, 720, 0.0)
+    t = _run(tracker, t, 60, -5.0)  # mehr entladen als geladen: negativ
+    tracker.mark_full(t, 105.0)
+    t = _run(tracker, t, 720, 0.0)
+    t = _run(tracker, t, 60, 100.0)  # 100 Ah / 12 h = 8,3 A > 0,05 C
+    tracker.mark_full(t, 105.0)
+    assert tracker.standby_estimates == []
+
+
+def test_standby_keeps_last_estimates() -> None:
+    """Nur die letzten fünf Schätzungen bleiben, Vorschlag ist ihr Median."""
+    tracker = CapacityTracker()
+    tracker.mark_full(T0)
+    t = T0
+    for amps in (0.2, 0.3, 0.4, 0.5, 0.6, 0.7):
+        t = _run(tracker, t, 600, 0.0)
+        t = _run(tracker, t, 60, amps * 10 / 0.99)
+        tracker.mark_full(t)
+    assert len(tracker.standby_estimates) == 5
+    assert tracker.standby_suggestion() == pytest.approx(0.5, abs=0.01)

@@ -84,7 +84,8 @@
           "test_season_end_month": "Capacity test until month",
           "full_charge_interval_days": "Full charge interval",
           "ai_task_entity": "AI task for the diagnosis",
-          "ai_auto": "Diagnose automatically after events"
+          "ai_auto": "Diagnose automatically after events",
+          "standby_current_a": "Standby current"
         },
         "data_description": {
           "upper_knee_v": "Cell voltage above which a charge event is recorded.",
@@ -98,7 +99,8 @@
           "test_season_end_month": "Last allowed month. If it is before the first month, the period spans the turn of the year.",
           "full_charge_interval_days": "After this many days without a full charge, 'Full charge recommended' turns on.",
           "ai_task_entity": "Any AI task entity, local (e.g. Ollama) or cloud (e.g. OpenAI, Google Gemini, Anthropic). Leave empty to turn the AI diagnosis off.",
-          "ai_auto": "Writes a new diagnosis after each full charge and deep discharge, at most once per hour."
+          "ai_auto": "Writes a new diagnosis after each full charge and deep discharge, at most once per hour.",
+          "standby_current_a": "Counted as discharge while the current sensor reports exactly 0 A (deadband of some BMS, e.g. Daly). 0 = off. Suggestion from measurements: {standby_suggestion}"
         }
       }
     },
@@ -313,6 +315,9 @@
             "name": "Anomalies"
           }
         }
+      },
+      "standby_current_suggestion": {
+        "name": "Standby current suggestion"
       }
     },
     "binary_sensor": {

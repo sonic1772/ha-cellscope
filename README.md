@@ -67,6 +67,7 @@ Für einen weiteren Akku die Integration einfach noch einmal hinzufügen. Akkugr
 | Unteres Knie | 3,10 V | darunter wird ein Entladeereignis aufgezeichnet |
 | Ruhestrom-Grenze | 0,5 A | Ströme darunter gelten als Ruhe |
 | Mindest-Laststufe | 0,15 C | für die spätere Innenwiderstandsmessung |
+| Ruhestrom | 0 A (aus) | wird als Entladung verbucht, solange der Stromsensor genau 0 A meldet, siehe „Ruhestrom“ |
 | Stromrichtung umkehren | aus | falls dein BMS beim Laden negativen Strom meldet |
 | Kapazitätstest ab/bis Monat | 4 bis 9 | erlaubte Monate für den Kapazitätstest, auch über den Jahreswechsel möglich (z. B. 10 bis 3) |
 | Auswertungsfenster | 5 Ereignisse | so viele Ereignisse je Rand fließen ins Zellranking |
@@ -85,6 +86,7 @@ Für einen weiteren Akku die Integration einfach noch einmal hinzufügen. Akkugr
 | Akku | Innenwiderstand Akku, Balancing-Bedarf | aus Laststufen bzw. der letzten Vollladung |
 | Akku | Balancing-Zeit, Balancing-Phasen, Balancing-Wirkung | nur mit Balancer-Entität |
 | Akku | SoH, gemessene Kapazität, Prognose 80 % SoH, äquivalente Vollzyklen | aus Kapazitätsmessungen |
+| Akku | Ruhestrom-Vorschlag | aus der Bilanz zwischen zwei Vollladungen |
 | Akku | SoC-Fehler bei Vollmeldung, Zeit bei hohem Ladestand | nur mit Ladestand-Entität |
 | Akku | Laden bei Kälte | nur mit Temperatur-Entitäten |
 | Akku | Vollladung sinnvoll (binär) | Attribute `reasons`, `blocked_by`, `days_since_full`, `due` |
@@ -126,6 +128,14 @@ condition:
     entity_id: binary_sensor.garage_akku_1_vollladung_sinnvoll
     state: "on"
 ```
+
+## Ruhestrom
+
+Viele BMS (z. B. Daly) haben eine Totzone und melden kleine Ströme als genau 0 A. Der Eigenverbrauch von Wechselrichter, Laderegler und BMS in der Nacht fehlt dann in der Ah-Zählung, und die gemessene Kapazität fällt zu niedrig aus.
+
+CellScope schätzt diesen Ruhestrom selbst: Zwischen zwei Vollladungen ist der Akku beide Male gleich voll. Die geladene Menge (mal 99 % Coulomb-Wirkungsgrad) muss also der entladenen entsprechen. Was fehlt, wird auf die Zeit mit genau 0 A verteilt. Gezählt wird eine Schätzung nur, wenn der Abstand höchstens 7 Tage beträgt, mindestens 6 Stunden mit 0 A darin liegen und das Ergebnis zwischen 0 und 0,05 C liegt. Der Sensor „Ruhestrom-Vorschlag“ zeigt den Median der letzten fünf Schätzungen, ebenso die Beschreibung im Optionsdialog.
+
+Den Wert übernimmst du selbst in die Option „Ruhestrom“. CellScope verbucht ihn dann nur, solange der Sensor genau 0 A meldet. Gemessene Ströme bleiben unverändert. Die Schätzung enthält auch einen Kalibrierfehler des Stromsensors beim Laden, sie ist also eine Näherung. Ein Shunt (z. B. Victron SmartShunt) als Stromquelle ist genauer.
 
 ## Seite in der Seitenleiste
 
@@ -242,7 +252,7 @@ CellScope fragt keine Geräte ab. Es reagiert auf Zustandsänderungen der gewäh
 | Seite fehlt in der Seitenleiste | Nach dem Update Home Assistant neu starten und den Browser neu laden. Die Seite erscheint erst, wenn mindestens ein Akku eingerichtet ist. |
 | KI-Diagnose meldet „nicht geladen“ | Es ist keine KI-Integration eingerichtet oder ihre AI-Task-Entität fehlt, siehe „KI-Diagnose“. |
 | Ein Zellwert im BMS bricht kurz ein, CellScope zeigt ihn nicht | Gewollt. Einzelne Ausreißer einer Zelle, die sich nicht 90 s lang bestätigen, werden verworfen. Anzahl und letzter Ausreißer stehen in den Diagnosedaten. |
-| Kapazität oder SoH wirken zu hoch, Strom zeigt in Ruhe genau 0 A | Viele BMS (z. B. Daly) haben eine Totzone und melden kleine Ströme als 0 A. Der Ruheverbrauch fehlt dann in der Ah-Zählung. Abhilfe ist ein Shunt (z. B. Victron SmartShunt) als Stromquelle. |
+| Strom zeigt in Ruhe genau 0 A, obwohl die Spannung fällt | Totzone des BMS. Option „Ruhestrom“ setzen, siehe „Ruhestrom“, oder einen Shunt als Stromquelle verwenden. |
 | Anomalie-Erkennung lernt sehr lange | Sie braucht 11 Vollladungen über das obere Knie. |
 
 Für weitere Hilfe die Diagnosedaten herunterladen (Gerät → Diagnose herunterladen) und mit dem Protokoll in einem [Issue](https://github.com/sonic1772/ha-cellscope/issues) anhängen. Für ausführliche Protokolle in `configuration.yaml`:

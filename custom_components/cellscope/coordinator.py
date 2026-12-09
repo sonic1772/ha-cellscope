@@ -55,6 +55,7 @@ from .const import (
     CONF_MIN_LOAD_STEP_C,
     CONF_REST_CURRENT_A,
     CONF_SOC_ENTITY,
+    CONF_STANDBY_CURRENT_A,
     CONF_TEMPERATURE_ENTITIES,
     CONF_TEST_SEASON_END,
     CONF_TEST_SEASON_START,
@@ -63,6 +64,7 @@ from .const import (
     DEFAULT_DEVIATION_THRESHOLD_MV,
     DEFAULT_FULL_CHARGE_INTERVAL_DAYS,
     DEFAULT_MIN_LOAD_STEP_C,
+    DEFAULT_STANDBY_CURRENT_A,
     DEFAULT_TEST_SEASON_END,
     DEFAULT_TEST_SEASON_START,
     DOMAIN,
@@ -270,6 +272,9 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
         self.ai_last_error: str | None = None
         self._last_auto_diagnosis: datetime | None = None
         self._ai_scheduled: CALLBACK_TYPE | None = None
+        self.standby_current_a = float(
+            options.get(CONF_STANDBY_CURRENT_A, DEFAULT_STANDBY_CURRENT_A)
+        )
         self.full_charge_interval_days = int(
             options.get(CONF_FULL_CHARGE_INTERVAL_DAYS, DEFAULT_FULL_CHARGE_INTERVAL_DAYS)
         )
@@ -318,7 +323,7 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
         cells, current = self._read_snapshot(now)
         soc = _read_number(self.hass.states.get(self.soc_entity)) if self.soc_entity else None
         min_temp = self._min_temperature()
-        self.capacity.integrate(now, current, soc, min_temp)
+        self.capacity.integrate(now, current, soc, min_temp, self.standby_current_a)
         if self.test_armed_until is not None and now > self.test_armed_until:
             self.test_armed_until = None
 
@@ -336,7 +341,7 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
                 if finished["type"] == EventType.UPPER_KNEE.value:
                     finished["soc_jump_pct"] = soc_jump(self._soc_readings)
                     self._soc_readings = []
-                    self.capacity.mark_full(now)
+                    self.capacity.mark_full(now, self.rated_ah)
                 self._add_event(finished)
             if (
                 self.detector.state is DetectorState.LOWER_KNEE

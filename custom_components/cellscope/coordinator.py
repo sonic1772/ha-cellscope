@@ -89,6 +89,7 @@ from .measurements import (
 )
 from .payload import battery_payload
 from .recommendation import FullChargeRecommendation, recommend_full_charge
+from .spike import SpikeFilter
 
 type CellScopeConfigEntry = ConfigEntry[CellScopeCoordinator]
 
@@ -246,6 +247,7 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
             min_step_a=min_step, stability_a=max(1.0, min_step * 0.1)
         )
         self.rest_tracker = RestTracker(rest_current)
+        self.spike_filter = SpikeFilter()
         self.balancing = BalancingStats()
         self._resistance: list[dict[str, Any]] = []
         self._rest_phases: list[dict[str, Any]] = []
@@ -302,7 +304,9 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
         self.hass.async_create_task(self.async_request_refresh(), eager_start=True)
 
     def _read_snapshot(self, now: datetime) -> tuple[list[float | None], float | None]:
-        cells = [_read_number(self.hass.states.get(e)) for e in self.cell_entities]
+        cells = self.spike_filter.filter(
+            now, [_read_number(self.hass.states.get(e)) for e in self.cell_entities]
+        )
         current = _read_number(self.hass.states.get(self.current_entity))
         if current is not None and self.invert_current:
             current = -current

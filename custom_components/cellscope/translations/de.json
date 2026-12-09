@@ -1,0 +1,147 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Akku einrichten",
+        "description": "Jeder Akku wird einzeln eingerichtet. Für weitere Akkus die Integration erneut hinzufügen.",
+        "data": {
+          "name": "Name",
+          "chemistry": "Zellchemie",
+          "cell_count": "Zellen in Reihe",
+          "capacity_ah": "Nennkapazität"
+        },
+        "data_description": {
+          "name": "Name des Akkus, z. B. Garage Akku 1.",
+          "chemistry": "Legt die Vorgabeschwellen fest. Später in den Optionen änderbar.",
+          "cell_count": "Anzahl der Zellen in Reihe, z. B. 4 (12 V), 8 (24 V) oder 16 (48 V).",
+          "capacity_ah": "Nennkapazität laut Datenblatt. Bezugswert für SoH und C-Raten."
+        }
+      },
+      "entities": {
+        "title": "Entitäten zuordnen",
+        "description": "Wähle {cell_count} Zellspannungen und den Akkustrom. Die Integration liest nur vorhandene Entitäten, egal von welchem BMS.",
+        "data": {
+          "cell_entities": "Zellspannungen",
+          "current_entity": "Strom",
+          "soc_entity": "Ladestand",
+          "temperature_entities": "Temperaturen",
+          "balancer_entity": "Balancer"
+        },
+        "data_description": {
+          "cell_entities": "Zellspannungen in der Reihenfolge Zelle 1 bis Zelle {cell_count}.",
+          "current_entity": "Akkustrom. Positiv beim Laden, sonst in den Optionen umkehren.",
+          "soc_entity": "Optional: Ladestand des BMS.",
+          "temperature_entities": "Optional: beliebig viele Temperaturfühler.",
+          "balancer_entity": "Optional: Entität, die anzeigt, ob der Balancer aktiv ist."
+        }
+      },
+      "reconfigure": {
+        "title": "Akku ändern",
+        "description": "Akkugröße und Zuordnung der Entitäten ändern.",
+        "data": {
+          "cell_count": "Zellen in Reihe",
+          "capacity_ah": "Nennkapazität",
+          "cell_entities": "Zellspannungen",
+          "current_entity": "Strom",
+          "soc_entity": "Ladestand",
+          "temperature_entities": "Temperaturen",
+          "balancer_entity": "Balancer"
+        },
+        "data_description": {
+          "cell_count": "Anzahl der Zellen in Reihe, z. B. 4 (12 V), 8 (24 V) oder 16 (48 V).",
+          "capacity_ah": "Nennkapazität laut Datenblatt. Bezugswert für SoH und C-Raten.",
+          "cell_entities": "Zellspannungen in der Reihenfolge ab Zelle 1.",
+          "current_entity": "Akkustrom. Positiv beim Laden, sonst in den Optionen umkehren.",
+          "soc_entity": "Optional: Ladestand des BMS.",
+          "temperature_entities": "Optional: beliebig viele Temperaturfühler.",
+          "balancer_entity": "Optional: Entität, die anzeigt, ob der Balancer aktiv ist."
+        }
+      }
+    },
+    "error": {
+      "cell_count_mismatch": "Die Anzahl der gewählten Zellspannungen passt nicht zur Zellanzahl.",
+      "duplicate_cells": "Eine Zellspannung wurde mehrfach gewählt.",
+      "entity_not_found": "Entität nicht gefunden."
+    },
+    "abort": {
+      "already_configured": "Dieser Akku ist bereits eingerichtet.",
+      "reconfigure_successful": "Der Akku wurde geändert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Schwellen",
+        "data": {
+          "upper_knee_v": "Oberes Knie",
+          "lower_knee_v": "Unteres Knie",
+          "rest_current_a": "Ruhestrom-Grenze",
+          "min_load_step_c": "Mindest-Laststufe",
+          "invert_current": "Stromrichtung umkehren"
+        },
+        "data_description": {
+          "upper_knee_v": "Zellspannung, ab der ein Ladeereignis aufgezeichnet wird.",
+          "lower_knee_v": "Zellspannung, unter der ein Entladeereignis aufgezeichnet wird.",
+          "rest_current_a": "Ströme darunter gelten als Ruhe.",
+          "min_load_step_c": "Laststufe für die Innenwiderstandsmessung, relativ zur Kapazität. 0,15 C sind bei 100 Ah 15 A.",
+          "invert_current": "Aktivieren, wenn der Strom beim Laden negativ ist."
+        }
+      }
+    },
+    "error": {
+      "knee_order": "Das untere Knie muss unter dem oberen Knie liegen."
+    }
+  },
+  "selector": {
+    "chemistry": {
+      "options": {
+        "lifepo4": "LiFePO4",
+        "nmc": "NMC",
+        "lto": "LTO"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "cell_spread": {
+        "name": "Zellabweichung"
+      },
+      "average_cell_voltage": {
+        "name": "Mittlere Zellspannung"
+      },
+      "highest_cell": {
+        "name": "Höchste Zelle"
+      },
+      "lowest_cell": {
+        "name": "Niedrigste Zelle"
+      },
+      "detector_state": {
+        "name": "Erkennungsstatus",
+        "state": {
+          "idle": "Bereit",
+          "upper_knee": "Oberes Knie",
+          "lower_knee": "Unteres Knie",
+          "no_data": "Keine Daten"
+        }
+      },
+      "event_count": {
+        "name": "Gespeicherte Ereignisse"
+      },
+      "last_upper_knee": {
+        "name": "Letztes Ladeereignis"
+      },
+      "last_lower_knee": {
+        "name": "Letztes Entladeereignis"
+      },
+      "last_upper_knee_first_cell": {
+        "name": "Führende Zelle oben"
+      },
+      "last_lower_knee_first_cell": {
+        "name": "Führende Zelle unten"
+      },
+      "cell_deviation": {
+        "name": "Zelle {cell} Abweichung"
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "domain": "cellscope",
+  "name": "CellScope",
+  "codeowners": ["@sonic1772"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/sonic1772/ha-cellscope",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/sonic1772/ha-cellscope/issues",
+  "quality_scale": "bronze",
+  "requirements": [],
+  "version": "0.1.0"
+}

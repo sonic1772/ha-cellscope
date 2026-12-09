@@ -19,7 +19,7 @@
       },
       "entities": {
         "title": "Entitäten zuordnen",
-        "description": "Wähle {cell_count} Zellspannungen und den Akkustrom. Die Integration liest nur vorhandene Entitäten, egal von welchem BMS.",
+        "description": "Wähle {cell_count} Zellspannungen und den Akkustrom. Passende Sensoren sind vorausgefüllt, falls gefunden (serialbattery bevorzugt). Die Integration liest nur vorhandene Entitäten, egal von welchem BMS.",
         "data": {
           "cell_entities": "Zellspannungen",
           "current_entity": "Strom",
@@ -77,14 +77,18 @@
           "lower_knee_v": "Unteres Knie",
           "rest_current_a": "Ruhestrom-Grenze",
           "min_load_step_c": "Mindest-Laststufe",
-          "invert_current": "Stromrichtung umkehren"
+          "invert_current": "Stromrichtung umkehren",
+          "analysis_window": "Auswertungsfenster",
+          "deviation_threshold_mv": "Schwelle Zellabweichung"
         },
         "data_description": {
           "upper_knee_v": "Zellspannung, ab der ein Ladeereignis aufgezeichnet wird.",
           "lower_knee_v": "Zellspannung, unter der ein Entladeereignis aufgezeichnet wird.",
           "rest_current_a": "Ströme darunter gelten als Ruhe.",
           "min_load_step_c": "Laststufe für die Innenwiderstandsmessung, relativ zur Kapazität. 0,15 C sind bei 100 Ah 15 A.",
-          "invert_current": "Aktivieren, wenn der Strom beim Laden negativ ist."
+          "invert_current": "Aktivieren, wenn der Strom beim Laden negativ ist.",
+          "analysis_window": "So viele Lade- und Entladeereignisse werden je Rand gemittelt.",
+          "deviation_threshold_mv": "Ab dieser mittleren Abweichung gilt eine Zelle als „beobachten“, ab dem Doppelten als „auffällig“."
         }
       }
     },
@@ -141,7 +145,50 @@
       },
       "cell_deviation": {
         "name": "Zelle {cell} Abweichung"
+      },
+      "most_conspicuous_cell": {
+        "name": "Auffälligste Zelle"
+      },
+      "cell_status": {
+        "name": "Zelle {cell} Status",
+        "state": {
+          "ok": "Unauffällig",
+          "watch": "Beobachten",
+          "conspicuous": "Auffällig"
+        }
+      },
+      "cell_cause": {
+        "name": "Zelle {cell} Ursache",
+        "state": {
+          "none": "Keine",
+          "imbalance": "Ungleichgewicht",
+          "capacity": "Kapazität schwach",
+          "undetermined": "Noch unklar"
+        }
+      },
+      "cell_rank_top": {
+        "name": "Zelle {cell} Rang oben"
+      },
+      "cell_rank_bottom": {
+        "name": "Zelle {cell} Rang unten"
+      },
+      "cell_lead_top": {
+        "name": "Zelle {cell} Vorsprung oben"
+      },
+      "cell_lag_bottom": {
+        "name": "Zelle {cell} Abstand unten"
       }
+    },
+    "binary_sensor": {
+      "cell_problem": {
+        "name": "Zellproblem"
+      }
+    }
+  },
+  "issues": {
+    "conspicuous_cell": {
+      "title": "Auffällige Zelle in {name}",
+      "description": "CellScope stuft Zelle {cells} von {name} als auffällig ein. Prüfe die Sensoren „Ursache“ der Zellen: Bei „Ungleichgewicht“ hilft meist eine längere Vollladung mit Balancing, bei „Kapazität schwach“ verliert die Zelle Kapazität. Der Eintrag verschwindet von selbst, sobald keine Zelle mehr auffällig ist."
     }
   }
 }

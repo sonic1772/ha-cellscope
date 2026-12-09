@@ -22,6 +22,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
+from .analysis import CellAnalysis, CellCause, CellStatus
 from .const import CONF_CELL_COUNT, DetectorState, EventType
 from .coordinator import AkkuSnapshot, CellScopeConfigEntry, CellScopeCoordinator
 from .entity import CellScopeEntity
@@ -38,6 +39,11 @@ def _event_time(snapshot: AkkuSnapshot, event_type: EventType) -> datetime | Non
 def _event_first_cell(snapshot: AkkuSnapshot, event_type: EventType) -> int | None:
     event = snapshot.last_event(event_type)
     return event["first_cell"] if event else None
+
+
+def _most_conspicuous(snapshot: AkkuSnapshot) -> int | None:
+    worst = snapshot.analysis.most_conspicuous
+    return worst.cell if worst else None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -113,6 +119,72 @@ AKKU_SENSORS: tuple[AkkuSensorDescription, ...] = (
         translation_key="last_lower_knee_first_cell",
         value_fn=lambda s: _event_first_cell(s, EventType.LOWER_KNEE),
     ),
+    AkkuSensorDescription(
+        key="most_conspicuous_cell",
+        translation_key="most_conspicuous_cell",
+        value_fn=_most_conspicuous,
+    ),
+)
+
+
+@dataclass(frozen=True, kw_only=True)
+class CellSensorDescription(SensorEntityDescription):
+    """Beschreibung eines Sensors, der pro Zelle angelegt wird."""
+
+    value_fn: Callable[[CellAnalysis], Any]
+
+
+CELL_SENSORS: tuple[CellSensorDescription, ...] = (
+    CellSensorDescription(
+        key="status",
+        translation_key="cell_status",
+        device_class=SensorDeviceClass.ENUM,
+        options=[s.value for s in CellStatus],
+        value_fn=lambda c: c.status.value if c.status else None,
+    ),
+    CellSensorDescription(
+        key="cause",
+        translation_key="cell_cause",
+        device_class=SensorDeviceClass.ENUM,
+        options=[c.value for c in CellCause],
+        value_fn=lambda c: c.cause.value if c.cause else None,
+    ),
+    CellSensorDescription(
+        key="rank_top",
+        translation_key="cell_rank_top",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        entity_registry_enabled_default=False,
+        value_fn=lambda c: c.rank_top,
+    ),
+    CellSensorDescription(
+        key="rank_bottom",
+        translation_key="cell_rank_bottom",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        entity_registry_enabled_default=False,
+        value_fn=lambda c: c.rank_bottom,
+    ),
+    CellSensorDescription(
+        key="lead_top",
+        translation_key="cell_lead_top",
+        native_unit_of_measurement=UnitOfElectricPotential.MILLIVOLT,
+        device_class=SensorDeviceClass.VOLTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        entity_registry_enabled_default=False,
+        value_fn=lambda c: c.lead_top_mv,
+    ),
+    CellSensorDescription(
+        key="lag_bottom",
+        translation_key="cell_lag_bottom",
+        native_unit_of_measurement=UnitOfElectricPotential.MILLIVOLT,
+        device_class=SensorDeviceClass.VOLTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        entity_registry_enabled_default=False,
+        value_fn=lambda c: c.lag_bottom_mv,
+    ),
 )
 
 
@@ -124,9 +196,12 @@ async def async_setup_entry(
     """Legt die Sensoren eines Akkus an."""
     coordinator = entry.runtime_data
     entities: list[SensorEntity] = [AkkuSensor(coordinator, d) for d in AKKU_SENSORS]
+    cell_count = int(entry.data[CONF_CELL_COUNT])
+    entities.extend(CellDeviationSensor(coordinator, cell) for cell in range(1, cell_count + 1))
     entities.extend(
-        CellDeviationSensor(coordinator, cell)
-        for cell in range(1, int(entry.data[CONF_CELL_COUNT]) + 1)
+        CellAnalysisSensor(coordinator, cell, description)
+        for cell in range(1, cell_count + 1)
+        for description in CELL_SENSORS
     )
     async_add_entities(entities)
 
@@ -168,3 +243,29 @@ class CellDeviationSensor(CellScopeEntity, SensorEntity):
     def native_value(self) -> float | None:
         """Abweichung in mV."""
         return self.coordinator.data.deviation_mv(self._cell)
+
+
+class CellAnalysisSensor(CellScopeEntity, SensorEntity):
+    """Ergebnis des Zellrankings für eine Zelle."""
+
+    entity_description: CellSensorDescription
+
+    def __init__(
+        self,
+        coordinator: CellScopeCoordinator,
+        cell: int,
+        description: CellSensorDescription,
+    ) -> None:
+        """Initialisiert den Sensor für Zelle `cell` (ab 1)."""
+        super().__init__(coordinator, f"cell_{cell}_{description.key}")
+        self.entity_description = description
+        self._cell = cell
+        self._attr_translation_placeholders = {"cell": str(cell)}
+
+    @property
+    def native_value(self) -> Any:
+        """Aktueller Wert aus der letzten Auswertung."""
+        cells = self.coordinator.data.analysis.cells
+        if len(cells) < self._cell:
+            return None
+        return self.entity_description.value_fn(cells[self._cell - 1])

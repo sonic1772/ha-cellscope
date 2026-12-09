@@ -10,21 +10,29 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
+from .analysis import AnalysisResult, analyze
 from .const import (
+    CONF_ANALYSIS_WINDOW,
     CONF_CELL_COUNT,
     CONF_CELL_ENTITIES,
     CONF_CURRENT_ENTITY,
+    CONF_DEVIATION_THRESHOLD_MV,
     CONF_INVERT_CURRENT,
     CONF_LOWER_KNEE_V,
     CONF_REST_CURRENT_A,
     CONF_UPPER_KNEE_V,
+    DEFAULT_ANALYSIS_WINDOW,
+    DEFAULT_DEVIATION_THRESHOLD_MV,
     DOMAIN,
+    EVENT_RECORDED,
+    ISSUE_CONSPICUOUS_CELL,
     LOGGER,
     MAX_STORED_EVENTS,
     STORAGE_VERSION,
@@ -46,6 +54,7 @@ class AkkuSnapshot:
     current_a: float | None
     detector_state: DetectorState
     events: list[dict[str, Any]] = field(default_factory=list)
+    analysis: AnalysisResult = field(default_factory=AnalysisResult)
 
     @property
     def valid_cells(self) -> list[float]:
@@ -145,12 +154,19 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}"
         )
         self._events: list[dict[str, Any]] = []
+        self.cell_count = int(data[CONF_CELL_COUNT])
+        self.analysis_window = int(options.get(CONF_ANALYSIS_WINDOW, DEFAULT_ANALYSIS_WINDOW))
+        self.threshold_mv = float(
+            options.get(CONF_DEVIATION_THRESHOLD_MV, DEFAULT_DEVIATION_THRESHOLD_MV)
+        )
+        self._analysis = AnalysisResult()
 
     async def _async_setup(self) -> None:
         """Lädt gespeicherte Ereignisse und abonniert die Quell-Entitäten."""
         stored = await self._store.async_load()
         if stored:
             self._events = stored.get("events", [])
+        self._reanalyze()
         self.config_entry.async_on_unload(
             async_track_state_change_event(
                 self.hass,
@@ -188,6 +204,7 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
             current_a=current,
             detector_state=self.detector.state,
             events=self._events,
+            analysis=self._analysis,
         )
 
     def _add_event(self, event: dict[str, Any]) -> None:
@@ -195,6 +212,48 @@ class CellScopeCoordinator(DataUpdateCoordinator[AkkuSnapshot]):
         self._events.append(event)
         del self._events[:-MAX_STORED_EVENTS]
         self._store.async_delay_save(lambda: {"events": self._events}, 10)
+        self._reanalyze()
+        self.hass.bus.async_fire(EVENT_RECORDED, self._event_summary(event))
+
+    def _event_summary(self, event: dict[str, Any]) -> dict[str, Any]:
+        """Kurzfassung für den Event-Bus, z. B. für eine Push-Meldung."""
+        worst = self._analysis.most_conspicuous
+        return {
+            "config_entry_id": self.config_entry.entry_id,
+            "name": self.config_entry.title,
+            "type": event["type"],
+            "start": event["start"],
+            "end": event["end"],
+            "first_cell": event["first_cell"],
+            "ranking": event["ranking"][:3],
+            "peak_spread_mv": event["peak_spread_mv"],
+            "most_conspicuous_cell": worst.cell if worst else None,
+            "most_conspicuous_cause": worst.cause.value if worst and worst.cause else None,
+            "conspicuous_cells": self._analysis.conspicuous_cells,
+        }
+
+    def _reanalyze(self) -> None:
+        """Wertet die Ereignisse neu aus und pflegt den Reparatur-Eintrag."""
+        self._analysis = analyze(
+            self._events, self.cell_count, self.analysis_window, self.threshold_mv
+        )
+        issue_id = f"{ISSUE_CONSPICUOUS_CELL}_{self.config_entry.entry_id}"
+        cells = self._analysis.conspicuous_cells
+        if cells:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_CONSPICUOUS_CELL,
+                translation_placeholders={
+                    "name": self.config_entry.title,
+                    "cells": ", ".join(str(c) for c in cells),
+                },
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
 
     async def async_shutdown(self) -> None:
         """Schreibt den Speicher beim Entladen sofort."""

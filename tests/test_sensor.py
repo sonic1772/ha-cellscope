@@ -8,7 +8,11 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from homeassistant.helpers import issue_registry as ir
+from pytest_homeassistant_custom_component.common import (
+    async_capture_events,
+    async_fire_time_changed,
+)
 from pytest_homeassistant_custom_component.components.diagnostics import (
     get_diagnostics_for_config_entry,
 )
@@ -63,6 +67,9 @@ async def test_live_values_and_event(
     """Live-Werte, ein Ladeereignis und die Diagnose für einen 4S-Akku."""
     set_cells(hass, "camper", [3.30, 3.32, 3.31, 3.29], 0)
     entry = await _setup(hass, "camper", 4)
+    recorded = async_capture_events(hass, "cellscope_event_recorded")
+    assert hass.states.get("binary_sensor.camper_cell_problem").state == "unknown"
+    assert hass.states.get("sensor.camper_cell_2_status").state == "unknown"
 
     assert hass.states.get("sensor.camper_cell_spread").state == "30.0"
     assert hass.states.get("sensor.camper_highest_cell").state == "2"
@@ -78,6 +85,23 @@ async def test_live_values_and_event(
     assert hass.states.get("sensor.camper_leading_cell_at_top").state == "2"
     assert hass.states.get("sensor.camper_last_charge_event").state not in ("unknown", None)
 
+    # Zellranking: Zelle 2 lag 82,5 mV über dem Mittel, Gegenstück unten fehlt noch
+    assert hass.states.get("sensor.camper_cell_2_status").state == "conspicuous"
+    assert hass.states.get("sensor.camper_cell_2_cause").state == "undetermined"
+    assert hass.states.get("sensor.camper_cell_1_status").state == "ok"
+    assert hass.states.get("sensor.camper_most_conspicuous_cell").state == "2"
+    problem = hass.states.get("binary_sensor.camper_cell_problem")
+    assert problem.state == "on"
+    assert problem.attributes["conspicuous_cells"] == [2]
+    issue_id = f"conspicuous_cell_{entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue("cellscope", issue_id) is not None
+
+    assert len(recorded) == 1
+    assert recorded[0].data["type"] == "upper_knee"
+    assert recorded[0].data["first_cell"] == 2
+    assert recorded[0].data["most_conspicuous_cell"] == 2
+    assert recorded[0].data["name"] == "camper"
+
     diag = await get_diagnostics_for_config_entry(hass, hass_client, entry)
     assert diag["snapshot"]["event_count"] == 1
     assert "samples" not in diag["last_events"][0]
@@ -86,6 +110,24 @@ async def test_live_values_and_event(
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     assert hass.states.get("sensor.camper_stored_events").state == "1"
+    assert hass.states.get("binary_sensor.camper_cell_problem").state == "on"
+
+    # Akku entfernen räumt den Reparatur-Eintrag auf
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue("cellscope", issue_id) is None
+
+
+async def test_rank_sensors_disabled_by_default(
+    hass: HomeAssistant, entity_registry: er.EntityRegistry
+) -> None:
+    """Detail-Sensoren pro Zelle sind standardmäßig deaktiviert."""
+    set_cells(hass, "akku1", [3.3] * 16, 0)
+    await _setup(hass, "akku1", 16)
+    entry = entity_registry.async_get("sensor.akku1_cell_3_rank_top")
+    assert entry is not None
+    assert entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    assert hass.states.get("sensor.akku1_cell_3_status") is not None
 
 
 async def test_unavailable_source(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:

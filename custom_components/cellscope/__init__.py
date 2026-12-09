@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 
-from .const import DOMAIN, STORAGE_VERSION
+from .const import DOMAIN, ISSUE_CONSPICUOUS_CELL, STORAGE_VERSION
 from .coordinator import CellScopeConfigEntry, CellScopeCoordinator
 
-PLATFORMS: list[Platform] = [Platform.SENSOR]
+PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: CellScopeConfigEntry) -> bool:
@@ -29,3 +30,4 @@ async def async_unload_entry(hass: HomeAssistant, entry: CellScopeConfigEntry) -
 async def async_remove_entry(hass: HomeAssistant, entry: CellScopeConfigEntry) -> None:
     """Löscht den Ereignisspeicher, wenn ein Akku entfernt wird."""
     await Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}").async_remove()
+    ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_CONSPICUOUS_CELL}_{entry.entry_id}")

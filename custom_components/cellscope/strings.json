@@ -19,7 +19,7 @@
       },
       "entities": {
         "title": "Assign entities",
-        "description": "Select {cell_count} cell voltages and the battery current. The integration only reads existing entities, from any BMS.",
+        "description": "Select {cell_count} cell voltages and the battery current. Matching sensors are prefilled if found (serialbattery preferred). The integration only reads existing entities, from any BMS.",
         "data": {
           "cell_entities": "Cell voltages",
           "current_entity": "Current",
@@ -77,14 +77,18 @@
           "lower_knee_v": "Lower knee",
           "rest_current_a": "Rest current limit",
           "min_load_step_c": "Minimum load step",
-          "invert_current": "Invert current direction"
+          "invert_current": "Invert current direction",
+          "analysis_window": "Analysis window",
+          "deviation_threshold_mv": "Cell deviation threshold"
         },
         "data_description": {
           "upper_knee_v": "Cell voltage above which a charge event is recorded.",
           "lower_knee_v": "Cell voltage below which a discharge event is recorded.",
           "rest_current_a": "Currents below this count as rest.",
           "min_load_step_c": "Load step for internal resistance measurement, relative to capacity. 0.15 C is 15 A at 100 Ah.",
-          "invert_current": "Enable if the current is negative while charging."
+          "invert_current": "Enable if the current is negative while charging.",
+          "analysis_window": "Number of charge and discharge events averaged per edge.",
+          "deviation_threshold_mv": "From this average deviation a cell is marked as 'watch', from twice this value as 'conspicuous'."
         }
       }
     },
@@ -141,7 +145,50 @@
       },
       "cell_deviation": {
         "name": "Cell {cell} deviation"
+      },
+      "most_conspicuous_cell": {
+        "name": "Most conspicuous cell"
+      },
+      "cell_status": {
+        "name": "Cell {cell} status",
+        "state": {
+          "ok": "OK",
+          "watch": "Watch",
+          "conspicuous": "Conspicuous"
+        }
+      },
+      "cell_cause": {
+        "name": "Cell {cell} cause",
+        "state": {
+          "none": "None",
+          "imbalance": "Imbalance",
+          "capacity": "Low capacity",
+          "undetermined": "Undetermined"
+        }
+      },
+      "cell_rank_top": {
+        "name": "Cell {cell} rank top"
+      },
+      "cell_rank_bottom": {
+        "name": "Cell {cell} rank bottom"
+      },
+      "cell_lead_top": {
+        "name": "Cell {cell} lead top"
+      },
+      "cell_lag_bottom": {
+        "name": "Cell {cell} offset bottom"
       }
+    },
+    "binary_sensor": {
+      "cell_problem": {
+        "name": "Cell problem"
+      }
+    }
+  },
+  "issues": {
+    "conspicuous_cell": {
+      "title": "Conspicuous cell in {name}",
+      "description": "CellScope rates cell {cells} of {name} as conspicuous. Check the cells' cause sensors: for 'imbalance' a longer full charge with balancing usually helps, for 'low capacity' the cell is losing capacity. This issue disappears on its own once no cell is conspicuous."
     }
   }
 }
